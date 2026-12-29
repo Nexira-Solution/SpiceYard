@@ -11,16 +11,10 @@ const PAGE_SIZES = [10, 20, 50, 100];
 // Fetch every page, so search and filters see the whole catalogue.
 // Stops as soon as a request returns nothing new.
 async function fetchAllProducts() {
-  const byId = new Map();
-  for (let page = 1; page <= 200; page++) {
-    const res = await fetch(`/api/products?limit=100&page=${page}`);
-    if (!res.ok) throw new Error('Failed to load products');
-    const data = await res.json();
-    const before = byId.size;
-    (data.products || []).forEach((p) => byId.set(p._id, p));
-    if (byId.size === before) break;
-  }
-  return [...byId.values()];
+  const res = await fetch('/api/admin/products', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to load products');
+  const data = await res.json();
+  return data.products || [];
 }
 
 // Finds the first image on the product, or on any of its variants

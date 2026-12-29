@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Printer, Search, X, ArrowLeft, Minus } from 'lucide-react';
 
-// brand palette (same as AdminShell)
-const INK = '#24052F', SOFT = '#6E5A7C', PURPLE = '#4B087A', GOLD = '#F7B900', LINE = '#D9B4E8', WASH = '#F6EAF9';
+// brand palette (Spiceyard brown & cream)
+const INK = '#2B1B15', SOFT = '#705B4F', PURPLE = '#5B3A2D', GOLD = '#D8B28C', LINE = '#E8D8C8', WASH = '#F6EFE6';
 
 const money = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN');
 const date = (d) => new Date(d).toLocaleDateString('en-IN');
-const inp = 'w-full min-w-0 rounded border bg-white px-3 py-2.5 text-sm outline-none focus:border-[#4B087A]';
+const inp = 'w-full min-w-0 rounded border bg-white px-3 py-2.5 text-sm outline-none focus:border-[#5B3A2D]';
 const btnMain = 'rounded px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50';
 const btnGhost = 'inline-flex items-center gap-1.5 rounded border bg-white px-3 py-2 text-sm';
 
@@ -164,8 +164,8 @@ function InvoiceView({ inv, onEdit, onVoid }) {
       <div id="invoice" className="rounded-lg border bg-white p-4 text-black sm:p-8" style={{ borderColor: LINE }}>
         <div className="flex flex-col gap-4 sm:flex-row sm:justify-between">
           <div>
-            <p className="text-lg font-bold" style={{ color: PURPLE }}>Purple Queen</p>
-            <h2 className="mt-2 text-xl font-bold">INVOICE</h2>
+            <img src="/logo.png?v=spiceyard" alt="Spiceyard" className="h-12 w-auto object-contain mb-1" />
+            <h2 className="mt-2 text-xl font-bold text-[#2B1B15]">INVOICE</h2>
             <p className="break-all text-sm">{inv.invoiceNumber}</p>
             <p className="text-sm text-gray-600">{date(inv.createdAt)}</p>
             <p className="text-xs text-gray-500">{inv.paymentMethod?.toUpperCase()} · {inv.paymentStatus}</p>

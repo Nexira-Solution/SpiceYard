@@ -1,53 +1,61 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Leaf } from 'lucide-react';
 
-// Theme: rose pink / champagne gold.
-// Keep these tokens in sync with Navbar if you tweak the palette.
-const BG = '#702D24';     // Deep Maroon
-const TEXT = '#FDF2F5';   // Soft Pink text
-const ACCENT = '#F5E6A8'; // Light Gold: separators
-const FONT = "Georgia, 'Times New Roman', serif";
+const DEFAULT_MESSAGES = [
+  'Free Shipping on Orders Above ₹499 | 100% Pure & Natural Spices | Farm to Kitchen',
+];
 
-export default function CouponMarquee() {
-  const [messages, setMessages] = useState([]);
+export default function CouponMarquee({ initialMarquee = null }) {
+  const [marquee, setMarquee] = useState(initialMarquee);
 
   useEffect(() => {
+    if (initialMarquee) return;
     fetch('/api/admin/settings')
       .then((r) => r.json())
       .then((d) => {
-        const m = d.settings?.marquee;
-        setMessages(m && m.enabled !== false ? (m.messages || []).filter(Boolean) : []);
+        if (d.settings?.marquee) setMarquee(d.settings.marquee);
       })
       .catch(() => {});
-  }, []);
+  }, [initialMarquee]);
 
-  if (!messages.length) return null;
+  if (marquee && marquee.enabled === false) return null;
+  const messages = (marquee?.messages || []).filter(Boolean);
+  const activeMessages = messages.length > 0 ? messages : DEFAULT_MESSAGES;
 
-  // Repeat short lists so the strip fills wide screens, then double it for a seamless loop
-  const half = Array(Math.ceil(6 / messages.length)).fill(messages).flat();
+  // Single centered message when only 1 exists; smooth marquee when multiple
+  if (activeMessages.length === 1) {
+    return (
+      <div className="bg-[#452A20] text-[#F6EFE6] text-[11px] sm:text-xs font-medium py-2 px-4">
+        <div className="sy-container flex items-center justify-center gap-2 text-center tracking-wide">
+          <Leaf size={12} className="text-[#D8B28C] shrink-0" />
+          <span className="truncate sm:whitespace-normal">{activeMessages[0]}</span>
+        </div>
+      </div>
+    );
+  }
+
+  const half = Array(Math.ceil(6 / activeMessages.length)).fill(activeMessages).flat();
   const items = [...half, ...half];
 
   return (
-    <div className="relative overflow-hidden py-2" style={{ background: BG }}>
-      {/* Fade edges */}
+    <div className="relative overflow-hidden bg-[#452A20] text-[#F6EFE6] py-2">
       <div
-        className="pointer-events-none absolute left-0 top-0 bottom-0 w-12 z-10"
-        style={{ background: `linear-gradient(to right, ${BG}, transparent)` }}
+        className="pointer-events-none absolute left-0 top-0 bottom-0 w-10 z-10"
+        style={{ background: 'linear-gradient(to right, #452A20, transparent)' }}
       />
       <div
-        className="pointer-events-none absolute right-0 top-0 bottom-0 w-12 z-10"
-        style={{ background: `linear-gradient(to left, ${BG}, transparent)` }}
+        className="pointer-events-none absolute right-0 top-0 bottom-0 w-10 z-10"
+        style={{ background: 'linear-gradient(to left, #452A20, transparent)' }}
       />
-
       <div className="flex animate-marquee whitespace-nowrap w-max">
         {items.map((text, i) => (
           <span
             key={i}
-            className="inline-flex items-center text-[12px] tracking-[0.3px]"
-            style={{ color: TEXT, fontFamily: FONT }}
+            className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-medium tracking-wide px-8"
           >
-            <span className="mx-8" style={{ color: ACCENT }}>—</span>
+            <Leaf size={12} className="text-[#D8B28C] shrink-0" />
             {text}
           </span>
         ))}

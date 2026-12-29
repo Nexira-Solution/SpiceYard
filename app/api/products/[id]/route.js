@@ -124,6 +124,8 @@ export const PUT = requireAdmin(async (req, { params }) => {
 
   revalidateTag('products'); // storefront shows the edit immediately
   revalidatePath('/');
+  revalidatePath('/products');
+  revalidatePath(`/products/${product.slug}`);
   revalidatePath('/discounts');
   return NextResponse.json({ product });
 });

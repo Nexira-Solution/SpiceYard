@@ -2,66 +2,71 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, Upload, Loader2, X } from 'lucide-react';
+import {
+  Plus, Trash2, Upload, Loader2, X, ArrowUp, ArrowDown, Image as ImageIcon,
+} from 'lucide-react';
 import { INDIAN_STATES } from '@/lib/indianStates';
-import OptionGroupsEditor from '@/components/OptionGroupsEditor';
 import { uploadFile } from '@/lib/uploadFile';
 import { computeBasePrice } from '@/lib/pricing';
 import { applyDiscount } from '@/lib/discount';
 import { formatINR } from '@/lib/utils';
 import { NO_SIZE } from '@/lib/noSize';
 
-// Design tokens: rose pink / champagne gold / maroon theme
-const INK = '#4A211B';          // Dark Brown: text
-const INK_SOFT = '#8A625C';     // muted brown: labels and hints
-const MAROON = '#702D24';       // Deep Maroon: headings, focus, outlines, checkboxes
-const ROSE = '#D96B91';         // Rose Pink: submit button
-const WASH = '#FDF2F5';         // Soft Pink: upload tiles
-const LINE = '#B76E79';         // Rose Gold: borders
-const PAPER = '#FFFFFF';        // Pure White: cards and inputs
-const DISABLED_BG = '#F8DDE6';  // Blush Pink: disabled fields
+const PRODUCT_TYPES = [
+  'Whole Spice',
+  'Powdered Spice',
+  'Masala Blend',
+  'Herb',
+  'Seasoning',
+  'Spice Combo',
+  'Other',
+];
 
-function emptySize() {
-  // price '' = "use the variant price"; stock '' = not entered yet (stock is mandatory)
-  return { size: '', stock: '', sku: '', price: '' };
+const SUGGESTED_PACKS = ['50 g', '100 g', '250 g', '500 g', '1 kg', '5 kg', '10 kg'];
+
+function parsePackGrams(sizeStr) {
+  const s = String(sizeStr || '').toLowerCase().trim();
+  const num = parseFloat(s);
+  if (!Number.isFinite(num) || num <= 0) return 100;
+  return s.includes('kg') ? Math.round(num * 1000) : Math.round(num);
+}
+
+function emptyPackRow(size = '') {
+  return { size, stock: '100', sku: '', price: '' };
 }
 
 function emptyVariant() {
   return {
     color: '',
-    colorHex: '#D96B91',
-    images: [''],
+    colorHex: '#5B3A2D',
+    images: [],
     price: '',
     compareAtPrice: '',
-    stockMode: 'size', // 'size' = stock per size, 'common' = one shared pool
+    stockMode: 'size',
     commonStock: '',
-    sizes: [emptySize()],
+    sizes: [
+      emptyPackRow('50 g'),
+      emptyPackRow('100 g'),
+      emptyPackRow('250 g'),
+      emptyPackRow('500 g'),
+    ],
   };
 }
 
-function emptyAddonOption() {
-  return { name: '', image: '', price: '', stock: '', sku: '' };
+function emptyNutrition() {
+  return {
+    energy: '',
+    protein: '',
+    carbohydrates: '',
+    totalFat: '',
+    dietaryFibre: '',
+    sugar: '',
+    sodium: '',
+  };
 }
 
-function normalizeSizeChart(value) {
-  if (Array.isArray(value)) return value;
-  if (value) return [value]; // backward-compat with the old single-string field
-  return [];
-}
-
-// Existing products may have sizes with no price (null/undefined): show them as blank inputs.
-// Older variants have no stockMode: they are "per size".
-function normalizeVariants(variants) {
-  return (variants || []).map((v) => ({
-    ...v,
-    stockMode: v.stockMode === 'common' ? 'common' : 'size',
-    commonStock: v.commonStock ?? '',
-    sizes: (v.sizes || []).map((s) => ({ ...s, price: s.price ?? '' })),
-  }));
-}
-
-// <input type="datetime-local"> needs "YYYY-MM-DDTHH:mm" in the admin's LOCAL time.
 function toLocalInput(d) {
   if (!d) return '';
   const dt = new Date(d);
@@ -70,7 +75,23 @@ function toLocalInput(d) {
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 }
 
-// Discount block as the form edits it (value kept as string so the input can be blank).
+function normalizeVariants(variants) {
+  if (!variants?.length) return [emptyVariant()];
+  return variants.map((v) => ({
+    ...v,
+    color: v.color === 'Standard Pack' ? '' : (v.color || ''),
+    colorHex: v.colorHex || '#5B3A2D',
+    images: Array.isArray(v.images) ? v.images.filter(Boolean) : [],
+    stockMode: v.stockMode === 'common' ? 'common' : 'size',
+    commonStock: v.commonStock ?? '',
+    sizes: (v.sizes || []).map((s) => ({
+      ...s,
+      stock: s.stock ?? '',
+      price: s.price ?? '',
+    })),
+  }));
+}
+
 function normalizeDiscount(d) {
   return {
     isActive: !!d?.isActive,
@@ -81,517 +102,405 @@ function normalizeDiscount(d) {
   };
 }
 
-// Admin-defined customization option groups (e.g. Name Engraving, Strap Colour, Gift Wrap).
-function buildInitialOptionGroups(p) {
-  if (p.optionGroups?.length) {
-    return p.optionGroups.map((g) => ({
-      name: g.name,
-      required: g.required !== false,
-      choices: (g.choices || []).map((c) => ({ label: c.label, price: c.price || '' })),
-    }));
+function normalizeNutrition(n) {
+  const base = emptyNutrition();
+  if (!n || typeof n !== 'object') return base;
+  for (const k of Object.keys(base)) {
+    base[k] = n[k] != null && n[k] !== '' ? String(n[k]) : '';
   }
-  return [];
+  return base;
 }
 
-// True when a numeric input is empty / not a number
 const isBlank = (x) => x === '' || x == null || Number.isNaN(Number(x));
 
-// Shared input style
-const inputStyle = {
-  border: `1px solid ${LINE}`,
-  borderRadius: '4px',
-  padding: '8px 12px',
-  fontSize: '14px',
-  fontFamily: 'sans-serif',
-  color: INK,
-  background: PAPER,
-  width: '100%',
-  outline: 'none',
-  marginTop: '4px',
-};
+const inputCls =
+  'w-full h-[44px] px-3.5 rounded-[9px] bg-white border border-[#E8D8C8] focus:border-[#A66A3F] outline-none text-sm text-[#2B1B15] placeholder:text-[#806B5E]/70 transition-colors';
+const textareaCls =
+  'w-full px-3.5 py-2.5 rounded-[9px] bg-white border border-[#E8D8C8] focus:border-[#A66A3F] outline-none text-sm text-[#2B1B15] placeholder:text-[#806B5E]/70 transition-colors resize-y';
+const labelCls = 'block text-[13px] font-medium text-[#2B1B15] mb-1.5';
+const hintCls = 'text-[11.5px] text-[#806B5E] mt-1';
+const cardCls = 'bg-white border border-[#E8D8C8] rounded-[14px] p-5 sm:p-6 shadow-[0_6px_22px_-16px_rgba(91,58,45,0.18)]';
+const headingCls = 'text-[16px] font-bold text-[#5B3A2D] pb-3 mb-5 border-b border-[#E8D8C8]';
 
-const labelStyle = {
-  fontSize: '12px',
-  fontWeight: '500',
-  color: INK_SOFT,
-  fontFamily: 'sans-serif',
-};
+// Exported minimal stub so any legacy import of AddonOptionsEditor doesn't break
+export function AddonOptionsEditor() {
+  return null;
+}
 
-const cardStyle = {
-  background: PAPER,
-  border: `1px solid ${LINE}`,
-  borderRadius: '6px',
-  padding: '20px',
-  marginBottom: '16px',
-};
-
-const sectionHeadStyle = {
-  fontSize: '11px',
-  fontWeight: '500',
-  color: MAROON,
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
-  fontFamily: 'sans-serif',
-  marginBottom: '12px',
-};
-
-function ImageSlot({ value, onChange, onRemove, showRemove }) {
+function VariantImageGallery({ images, onChange }) {
   const [uploading, setUploading] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
   const fileRef = useRef();
 
-  async function handleFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handleFiles(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
     setUploading(true);
     try {
-      // Compressed to WebP in the browser, then sent straight to Cloudflare R2
-      const url = await uploadFile(file, 'products');
-      onChange(url);
-      toast.success('Image uploaded');
+      const uploaded = [];
+      for (const file of files) {
+        uploaded.push(await uploadFile(file, 'products'));
+      }
+      onChange([...images, ...uploaded]);
+      toast.success(`${uploaded.length} image${uploaded.length > 1 ? 's' : ''} uploaded`);
     } catch (err) {
-      toast.error(err.message);
+      toast.error(err.message || 'Image upload failed');
     } finally {
       setUploading(false);
       e.target.value = '';
     }
   }
 
+  function addUrl() {
+    const clean = urlInput.trim();
+    if (!clean) return;
+    onChange([...images, clean]);
+    setUrlInput('');
+  }
+
+  function moveImg(idx, dir) {
+    const target = idx + dir;
+    if (target < 0 || target >= images.length) return;
+    const copy = [...images];
+    [copy[idx], copy[target]] = [copy[target], copy[idx]];
+    onChange(copy);
+  }
+
+  function removeImg(idx) {
+    onChange(images.filter((_, i) => i !== idx));
+  }
+
   return (
-    <div className="flex items-center gap-2 mb-2">
-      <div
-        onClick={() => !uploading && fileRef.current?.click()}
-        className="shrink-0 overflow-hidden relative"
-        style={{
-          width: '48px',
-          height: '48px',
-          borderRadius: '4px',
-          border: `1.5px dashed ${MAROON}`,
-          background: WASH,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-        }}
-      >
-        {value ? (
-          <img src={value} alt="" className="w-full h-full object-cover" />
-        ) : uploading ? (
-          <Loader2 size={16} className="animate-spin" style={{ color: INK }} />
-        ) : (
-          <Upload size={14} style={{ color: MAROON }} />
-        )}
-        {uploading && value && (
-          <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(253,242,245,0.7)' }}>
-            <Loader2 size={14} className="animate-spin" style={{ color: INK }} />
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-3">
+        {images.map((url, idx) => (
+          <div
+            key={`${url}-${idx}`}
+            className="relative w-24 h-24 rounded-[12px] overflow-hidden border border-[#E8D8C8] bg-[#F6EFE6] group"
+          >
+            <img src={url} alt={`Product image ${idx + 1}`} className="w-full h-full object-contain p-1" />
+            {idx === 0 && (
+              <span className="absolute bottom-0 inset-x-0 bg-[#5B3A2D]/90 text-white text-[10px] font-bold text-center py-0.5">
+                Main
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => removeImg(idx)}
+              aria-label="Remove image"
+              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#B54735] text-white flex items-center justify-center shadow"
+            >
+              <X size={12} />
+            </button>
+            {images.length > 1 && (
+              <div className="absolute top-1 left-1 flex gap-0.5">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => moveImg(idx, -1)}
+                  aria-label="Move image earlier"
+                  className="w-5 h-5 rounded bg-white/90 text-[#5B3A2D] flex items-center justify-center disabled:opacity-30"
+                >
+                  <ArrowUp size={11} className="-rotate-90" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === images.length - 1}
+                  onClick={() => moveImg(idx, 1)}
+                  aria-label="Move image later"
+                  className="w-5 h-5 rounded bg-white/90 text-[#5B3A2D] flex items-center justify-center disabled:opacity-30"
+                >
+                  <ArrowDown size={11} className="-rotate-90" />
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+        ))}
 
-      <input
-        placeholder="https://... or click thumbnail to upload"
-        style={{ ...inputStyle, marginTop: 0, flex: 1 }}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onFocus={(e) => (e.target.style.borderColor = MAROON)}
-        onBlur={(e) => (e.target.style.borderColor = LINE)}
-      />
-
-      {showRemove && (
-        <button type="button" onClick={onRemove} style={{ color: INK_SOFT, flexShrink: 0 }} aria-label="Remove image">
-          <X size={15} />
-        </button>
-      )}
-    </div>
-  );
-}
-
-// Reusable editor for a list of named add-on options (Gift Packaging / Extra Accessory).
-// Each option gets its own image, extra price (added on top of the
-// variant price when a customer picks it), stock, and optional SKU.
-// Exported so BulkAddProductsPage can reuse it.
-export function AddonOptionsEditor({ title, nameHint, options, onAdd, onUpdate, onRemove }) {
-  return (
-    <div style={cardStyle}>
-      <div className="flex items-center justify-between mb-3">
-        <p style={{ ...sectionHeadStyle, marginBottom: 0 }}>{title}</p>
         <button
           type="button"
-          onClick={onAdd}
-          className="flex items-center gap-1 text-sm font-medium px-3 py-1.5"
-          style={{
-            background: PAPER,
-            color: MAROON,
-            border: `1px solid ${MAROON}`,
-            borderRadius: '4px',
-            fontFamily: 'sans-serif',
-            cursor: 'pointer',
-          }}
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+          className="w-24 h-24 rounded-[12px] border-2 border-dashed border-[#D8B28C] hover:border-[#5B3A2D] bg-[#F6EFE6] flex flex-col items-center justify-center gap-1 text-[#5B3A2D] transition-colors disabled:opacity-50"
         >
-          <Plus size={14} /> Add {title.replace(/s$/, '')}
+          {uploading ? <Loader2 size={20} className="animate-spin" /> : <Upload size={20} />}
+          <span className="text-[11px] font-semibold">{uploading ? 'Uploading…' : 'Upload'}</span>
         </button>
       </div>
-      <p style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', marginBottom: options.length ? '12px' : 0 }}>
-        Leave empty if {title.toLowerCase()} don't apply to this product. The price entered is ADDED
-        on top of the variant/size price when a customer selects it. Customers can also choose "None".
-      </p>
 
-      {options.map((opt, idx) => (
-        <div
-          key={idx}
-          className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3 pb-3"
-          style={{ borderBottom: idx < options.length - 1 ? `1px solid ${LINE}` : 'none' }}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/webp,image/jpeg,image/png,image/avif"
+        multiple
+        className="hidden"
+        onChange={handleFiles}
+      />
+
+      <div className="flex gap-2">
+        <input
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addUrl(); } }}
+          placeholder="Or paste image URL (https://... or /images/...)"
+          className={inputCls}
+        />
+        <button
+          type="button"
+          onClick={addUrl}
+          className="shrink-0 px-4 h-[44px] rounded-[9px] bg-[#F6EFE6] hover:bg-[#F0E2D2] border border-[#D8B28C] text-[#5B3A2D] text-xs font-bold transition-colors"
         >
-          <ImageSlot
-            value={opt.image}
-            onChange={(url) => onUpdate(idx, 'image', url)}
-            onRemove={() => onUpdate(idx, 'image', '')}
-            showRemove={!!opt.image}
-          />
-          <div className="grid sm:grid-cols-4 gap-2 flex-1">
-            <input
-              placeholder={nameHint}
-              style={{ ...inputStyle, marginTop: 0 }}
-              value={opt.name}
-              onChange={(e) => onUpdate(idx, 'name', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-            <input
-              type="number"
-              placeholder="Extra price ₹"
-              style={{ ...inputStyle, marginTop: 0 }}
-              value={opt.price}
-              onChange={(e) => onUpdate(idx, 'price', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-            <input
-              type="number"
-              placeholder="Stock"
-              style={{ ...inputStyle, marginTop: 0 }}
-              value={opt.stock}
-              onChange={(e) => onUpdate(idx, 'stock', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-            <input
-              placeholder="SKU (optional)"
-              style={{ ...inputStyle, marginTop: 0 }}
-              value={opt.sku}
-              onChange={(e) => onUpdate(idx, 'sku', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => onRemove(idx)}
-            style={{ color: INK_SOFT, cursor: 'pointer', flexShrink: 0, marginTop: '12px' }}
-            aria-label="Remove option"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
-      ))}
+          Add URL
+        </button>
+      </div>
+      <p className={hintCls}>
+        The first image is used as the main product image on cards and product details. Use arrows to reorder.
+      </p>
     </div>
   );
 }
 
-export default function ProductForm({ initial, productId }) {
+export default function ProductForm({ initial = null, productId = null }) {
   const router = useRouter();
   const [categories, setCategories] = useState([]);
+  const [saving, setSaving] = useState(false);
+
   const [form, setForm] = useState(() => {
-    // Store: crafts, accessories, handbags and gifts.
-    // NOTE: field keys (fabric, pantOptions, shawlOptions, sizeChart) are kept as-is
-    // so the database and API keep working. Only the labels shown to the admin changed:
-    //   fabric       -> Material
-    //   pantOptions  -> Gift Packaging Options
-    //   shawlOptions -> Extra Accessory Options
-    //   sizeChart    -> Size Guide / Dimensions
     const base = initial || {
-      name: '', slug: '', sku: '', description: '', category: '', fabric: '', tags: [], weight: '',
+      name: '',
+      slug: '',
+      sku: '',
+      category: '',
+      shortDescription: '',
+      description: '',
+      tags: [],
+      ingredients: '',
+      origin: '',
+      processingMethod: '',
+      shelfLife: '',
+      storageInstructions: '',
+      productType: '',
+      highlights: [],
+      nutritionInfo: '',
+      nutrition: emptyNutrition(),
+      weight: '',
       variants: [emptyVariant()],
-      sizeChart: [],
-      optionGroups: [],
-      pantOptions: [],
-      shawlOptions: [],
       freeShipping: false,
       freeShippingStates: [],
-      isBestSeller: false, isTopSeller: false, isActiveSeller: true, isFeatured: false, isActive: true,
+      isBestSeller: false,
+      isTopSeller: false,
+      isActiveSeller: true,
+      isFeatured: false,
+      isNewArrival: false,
+      isActive: true,
       isReadyToShip: false,
+      seoTitle: '',
+      seoDescription: '',
     };
     return {
       ...base,
       weight: base.weight > 0 ? base.weight : '',
       variants: normalizeVariants(base.variants),
-      sizeChart: normalizeSizeChart(base.sizeChart),
-      optionGroups: buildInitialOptionGroups(base),
-      pantOptions: (base.pantOptions || []).map((o) => ({ ...o })),
-      shawlOptions: (base.shawlOptions || []).map((o) => ({ ...o })),
+      nutrition: normalizeNutrition(base.nutrition),
       freeShipping: !!base.freeShipping,
       freeShippingStates: base.freeShippingStates || [],
       discount: normalizeDiscount(base.discount),
+      tags: Array.isArray(base.tags) ? base.tags : [],
     };
   });
-  const [saving, setSaving] = useState(false);
-  // 'off' | 'all' (free in every state) | 'states' (free only in the ticked states)
+
+  const [tagsInput, setTagsInput] = useState(() => (initial?.tags || []).join(', '));
   const [shipMode, setShipMode] = useState(() =>
     initial?.freeShipping ? 'all' : initial?.freeShippingStates?.length ? 'states' : 'off'
   );
-  const [sizeChartUploading, setSizeChartUploading] = useState(false);
-  const sizeChartFileRef = useRef();
 
   useEffect(() => {
-    fetch('/api/categories').then((r) => r.json()).then((d) => setCategories(d.categories || []));
-  }, []);
+    fetch('/api/categories?all=1')
+      .then((r) => r.json())
+      .then((d) => setCategories((d.categories || []).filter((c) => c.isActive !== false || c._id === (initial?.category?._id || initial?.category))))
+      .catch(() => toast.error('Could not load categories'));
+  }, [initial?.category]);
 
-  // Does the chosen category use sizes? (default true until a category is chosen / loaded)
-  const selectedCategoryId = form.category?._id || form.category;
-  const selectedCategory = categories.find((c) => c._id === selectedCategoryId);
-  const hasSizes = selectedCategory ? selectedCategory.hasSizes !== false : true;
-
-  function update(field, value) { setForm((f) => ({ ...f, [field]: value })); }
-
-  function updateDiscount(key, value) {
+  const update = (field, value) => setForm((f) => ({ ...f, [field]: value }));
+  const updateNutrition = (key, value) =>
+    setForm((f) => ({ ...f, nutrition: { ...f.nutrition, [key]: value } }));
+  const updateDiscount = (key, value) =>
     setForm((f) => ({ ...f, discount: { ...f.discount, [key]: value } }));
-  }
 
-  function toggleArrayValue(field, value) {
-    setForm((f) => {
-      const current = f[field] || [];
-      const next = current.includes(value)
-        ? current.filter((v) => v !== value)
-        : [...current, value];
-      return { ...f, [field]: next };
-    });
-  }
-
-  function updateVariant(idx, field, value) {
-    setForm((f) => { const v = [...f.variants]; v[idx] = { ...v[idx], [field]: value }; return { ...f, variants: v }; });
-  }
-
-  function updateVariantImage(vIdx, imgIdx, value) {
+  const updateVariant = (vIdx, field, value) => {
     setForm((f) => {
       const variants = [...f.variants];
-      const images = [...variants[vIdx].images];
-      images[imgIdx] = value;
-      variants[vIdx] = { ...variants[vIdx], images };
+      variants[vIdx] = { ...variants[vIdx], [field]: value };
       return { ...f, variants };
     });
-  }
+  };
 
-  function removeVariantImage(vIdx, imgIdx) {
-    setForm((f) => {
-      const variants = [...f.variants];
-      const images = variants[vIdx].images.filter((_, i) => i !== imgIdx);
-      variants[vIdx] = { ...variants[vIdx], images: images.length ? images : [''] };
-      return { ...f, variants };
-    });
-  }
+  const addVariant = () => {
+    setForm((f) => ({
+      ...f,
+      variants: [...f.variants, { ...emptyVariant(), color: `Pack Option ${f.variants.length + 1}` }],
+    }));
+  };
 
-  function addVariantImage(vIdx) {
-    setForm((f) => {
-      const variants = [...f.variants];
-      variants[vIdx] = { ...variants[vIdx], images: [...variants[vIdx].images, ''] };
-      return { ...f, variants };
-    });
-  }
+  const removeVariant = (vIdx) => {
+    setForm((f) => ({ ...f, variants: f.variants.filter((_, i) => i !== vIdx) }));
+  };
 
-  function updateSize(vIdx, sIdx, field, value) {
+  const updatePackRow = (vIdx, sIdx, key, value) => {
     setForm((f) => {
       const variants = [...f.variants];
       const sizes = [...variants[vIdx].sizes];
-      sizes[sIdx] = { ...sizes[sIdx], [field]: value };
+      sizes[sIdx] = { ...sizes[sIdx], [key]: value };
       variants[vIdx] = { ...variants[vIdx], sizes };
       return { ...f, variants };
     });
-  }
+  };
 
-  function addSize(vIdx) {
+  const addPackRow = (vIdx, presetSize = '') => {
     setForm((f) => {
       const variants = [...f.variants];
-      variants[vIdx] = { ...variants[vIdx], sizes: [...variants[vIdx].sizes, emptySize()] };
-      return { ...f, variants };
-    });
-  }
-
-  function removeSize(vIdx, sIdx) {
-    setForm((f) => {
-      const variants = [...f.variants];
-      variants[vIdx] = { ...variants[vIdx], sizes: variants[vIdx].sizes.filter((_, i) => i !== sIdx) };
-      return { ...f, variants };
-    });
-  }
-
-  function addVariant() { setForm((f) => ({ ...f, variants: [...f.variants, emptyVariant()] })); }
-  function removeVariant(idx) { setForm((f) => ({ ...f, variants: f.variants.filter((_, i) => i !== idx) })); }
-
-  // Gift packaging / extra accessory option list handlers: same shape, different field name.
-  function addAddonOption(field) {
-    setForm((f) => ({ ...f, [field]: [...(f[field] || []), emptyAddonOption()] }));
-  }
-  function updateAddonOption(field, idx, key, value) {
-    setForm((f) => {
-      const list = [...(f[field] || [])];
-      list[idx] = { ...list[idx], [key]: value };
-      return { ...f, [field]: list };
-    });
-  }
-  function removeAddonOption(field, idx) {
-    setForm((f) => ({ ...f, [field]: (f[field] || []).filter((_, i) => i !== idx) }));
-  }
-
-  // Size guide / dimensions: supports multiple images. Selecting several files at once
-  // uploads each in turn and appends every resulting URL to the array.
-  async function handleSizeChartFilesChange(e) {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setSizeChartUploading(true);
-    try {
-      const uploaded = [];
-      for (const file of files) {
-        // Compressed to WebP in the browser, then sent straight to Cloudflare R2
-        uploaded.push(await uploadFile(file, 'sizecharts'));
+      const existing = variants[vIdx].sizes || [];
+      if (presetSize && existing.some((s) => s.size.toLowerCase() === presetSize.toLowerCase())) {
+        toast('That pack size is already added');
+        return f;
       }
-      setForm((f) => ({ ...f, sizeChart: [...(f.sizeChart || []), ...uploaded] }));
-      toast.success(`${uploaded.length} size guide image${uploaded.length > 1 ? 's' : ''} uploaded`);
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSizeChartUploading(false);
-      e.target.value = '';
-    }
-  }
+      variants[vIdx] = {
+        ...variants[vIdx],
+        sizes: [...existing, emptyPackRow(presetSize)],
+      };
+      return { ...f, variants };
+    });
+  };
 
-  function removeSizeChartImage(idx) {
-    setForm((f) => ({ ...f, sizeChart: (f.sizeChart || []).filter((_, i) => i !== idx) }));
-  }
+  const removePackRow = (vIdx, sIdx) => {
+    setForm((f) => {
+      const variants = [...f.variants];
+      variants[vIdx] = {
+        ...variants[vIdx],
+        sizes: variants[vIdx].sizes.filter((_, i) => i !== sIdx),
+      };
+      return { ...f, variants };
+    });
+  };
 
-  // Lowest price across all variants / sizes (same rule the server uses for basePrice),
-  // used only for the discount preview below.
-  const previewBasePrice = computeBasePrice(
-    (form.variants || []).map((v) => ({
-      ...v,
+  const toggleFreeState = (st) => {
+    setForm((f) => ({
+      ...f,
+      freeShippingStates: f.freeShippingStates.includes(st)
+        ? f.freeShippingStates.filter((s) => s !== st)
+        : [...f.freeShippingStates, st],
+    }));
+  };
+
+  // Live discount preview
+  const previewBasePrice = (() => {
+    const cleanVariants = form.variants.map((v) => ({
       price: Number(v.price) || 0,
-      sizes: (v.sizes || []).map((s) => ({
-        ...s,
-        price: s.price === '' || s.price == null ? null : Number(s.price),
-      })),
-    }))
-  );
-  const discountValue = Number(form.discount?.value) || 0;
+      sizes: (v.sizes || []).map((s) => ({ price: Number(s.price) || null })),
+    }));
+    const lowest = computeBasePrice(cleanVariants);
+    return Number.isFinite(lowest) && lowest > 0 ? lowest : null;
+  })();
+
   const discountPreview =
-    previewBasePrice > 0 && discountValue > 0
-      ? applyDiscount(previewBasePrice, { type: form.discount.type, value: discountValue })
+    form.discount?.isActive && previewBasePrice && Number(form.discount.value) > 0
+      ? applyDiscount(previewBasePrice, {
+          type: form.discount.type,
+          value: Number(form.discount.value),
+        })
       : null;
 
-  async function submit(e) {
-    e.preventDefault();
-
-    if (shipMode === 'states' && (form.freeShippingStates || []).length === 0) {
-      toast.error('Select at least one state for free shipping, or choose another option');
-      return;
-    }
-
-    // ── Mandatory: weight, price, stock ──
-    if (!(Number(form.weight) > 0)) {
-      toast.error('Enter the product weight in grams');
-      return;
-    }
+  async function saveProduct(forceActive = null) {
+    if (!form.name.trim()) { toast.error('Product name is required'); return; }
+    if (!form.category) { toast.error('Please select a category'); return; }
 
     for (let i = 0; i < form.variants.length; i++) {
       const v = form.variants[i];
       const label = `Variant ${i + 1}`;
-
-      if (!(Number(v.price) > 0)) {
-        toast.error(`${label}: enter a default price`);
+      if (!(v.images || []).filter(Boolean).length) {
+        toast.error(`${label}: add at least one product image`);
         return;
       }
-
-      if (hasSizes) {
-        const named = (v.sizes || []).filter((s) => (s.size || '').trim());
-        if (named.length === 0) {
-          toast.error(`${label} needs at least one size`);
+      if (isBlank(v.price) || Number(v.price) <= 0) {
+        toast.error(`${label}: default selling price must be greater than 0`);
+        return;
+      }
+      const validSizes = (v.sizes || []).filter((s) => (s.size || '').trim());
+      if (!validSizes.length) {
+        toast.error(`${label}: add at least one pack size`);
+        return;
+      }
+      if (v.stockMode === 'common') {
+        if (isBlank(v.commonStock) || Number(v.commonStock) < 0) {
+          toast.error(`${label}: enter common shared stock`);
           return;
-        }
-        if (v.stockMode === 'common') {
-          if (isBlank(v.commonStock) || Number(v.commonStock) < 0) {
-            toast.error(`${label}: enter the common stock, or switch to "Stock per size"`);
-            return;
-          }
-        } else {
-          const missingStock = named.find((s) => isBlank(s.stock) || Number(s.stock) < 0);
-          if (missingStock) {
-            toast.error(`${label}: enter stock for size "${missingStock.size}"`);
-            return;
-          }
         }
       } else {
-        const stock = v.sizes?.[0]?.stock;
-        if (isBlank(stock) || Number(stock) < 0) {
-          toast.error(`${label}: enter the stock`);
+        const badStock = validSizes.find((s) => isBlank(s.stock) || Number(s.stock) < 0);
+        if (badStock) {
+          toast.error(`${label}: enter valid stock for pack size "${badStock.size}"`);
           return;
         }
       }
     }
 
-    // Discount validation (only when switched on)
-    const d = form.discount || {};
-    if (d.isActive) {
-      if (!(Number(d.value) > 0)) {
-        toast.error('Enter a discount value, or switch the discount off');
-        return;
-      }
-      if (d.type === 'percent' && Number(d.value) > 95) {
-        toast.error('Percent discount can be at most 95%');
-        return;
-      }
-      if (d.startsAt && d.endsAt && new Date(d.endsAt) <= new Date(d.startsAt)) {
-        toast.error('Discount end time must be after the start time');
-        return;
-      }
-    }
-
-    // Option groups: a type needs a name and at least one named choice
-    const groupsToSave = (form.optionGroups || [])
-      .map((g) => ({
-        name: (g.name || '').trim(),
-        required: g.required !== false,
-        choices: (g.choices || [])
-          .map((c) => ({ label: (c.label || '').trim(), price: Math.max(0, Number(c.price) || 0) }))
-          .filter((c) => c.label),
-      }))
-      .filter((g) => g.name || g.choices.length);
-
-    const badGroup = groupsToSave.find((g) => !g.name || g.choices.length === 0);
-    if (badGroup) {
-      toast.error(
-        !badGroup.name
-          ? 'Every customization type needs a name'
-          : `"${badGroup.name}" needs at least one choice`
-      );
+    if (shipMode === 'states' && !form.freeShippingStates.length) {
+      toast.error('Select at least one state for free shipping');
       return;
     }
 
-    setSaving(true);
-    // Note: sku is intentionally omitted: it's auto-generated/managed server-side
-    // based on the product's category (see /api/products and /api/products/[id]).
+    const d = form.discount || {};
+    if (d.isActive) {
+      if (!(Number(d.value) > 0)) { toast.error('Enter a valid discount value'); return; }
+      if (d.type === 'percent' && Number(d.value) > 95) { toast.error('Percent discount max is 95%'); return; }
+      if (d.startsAt && d.endsAt && new Date(d.endsAt) <= new Date(d.startsAt)) {
+        toast.error('Discount end date must be after start date');
+        return;
+      }
+    }
+
+    // Build structured nutrition object safely (only non-negative entered values)
+    const nutritionPayload = {};
+    for (const [k, raw] of Object.entries(form.nutrition || {})) {
+      if (raw === '' || raw == null) {
+        nutritionPayload[k] = null;
+      } else {
+        const num = Number(raw);
+        if (Number.isNaN(num) || num < 0) {
+          toast.error(`Nutrition "${k}" must be a non-negative number`);
+          return;
+        }
+        nutritionPayload[k] = num;
+      }
+    }
+
+    const selectedCategoryId = form.category?._id || form.category;
+
+    const firstPackSize = form.variants[0]?.sizes?.find((s) => (s.size || '').trim())?.size || '100 g';
+    const derivedWeight =
+      Number(form.weight) > 0 ? Math.round(Number(form.weight)) : parsePackGrams(firstPackSize);
+
     const payload = {
-      ...form,
-      weight: Math.max(0, Number(form.weight) || 0), // grams, manual entry
-      sizeChart: form.sizeChart || [],
-      // Legacy clothing fields are no longer used; clear them so the product
-      // page doesn't show them. Customizations now live in optionGroups.
-      sleeveOptions: [],
-      zipOptions: [],
-      optionGroups: groupsToSave,
-      // Free shipping: everywhere, or only in the selected states
-      freeShipping: shipMode === 'all',
-      freeShippingStates: shipMode === 'states' ? (form.freeShippingStates || []) : [],
-      // Discount section pricing. Dates are converted from the admin's local time
-      // to ISO (UTC) here, so the server doesn't misread them in its own timezone.
+      name: form.name.trim(),
+      slug: form.slug ? form.slug.trim() : undefined,
+      category: selectedCategoryId,
+      shortDescription: form.shortDescription || '',
+      description: form.description || '',
+      tags: tagsInput.split(',').map((t) => t.trim()).filter(Boolean),
+      ingredients: form.ingredients || '',
+      origin: form.origin || '',
+      processingMethod: form.processingMethod || '',
+      shelfLife: form.shelfLife || '',
+      storageInstructions: form.storageInstructions || '',
+      productType: form.productType || '',
+      highlights: (form.highlights || [])
+        .map((h) => ({ title: String(h?.title || '').trim(), subtitle: String(h?.subtitle || '').trim() }))
+        .filter((h) => h.title),
+      nutritionInfo: form.nutritionInfo || '',
+      nutrition: nutritionPayload,
+      weight: derivedWeight,
+      freeShipping: false,
+      freeShippingStates: [],
       discount: {
         isActive: !!d.isActive,
         type: d.type === 'flat' ? 'flat' : 'percent',
@@ -599,721 +508,669 @@ export default function ProductForm({ initial, productId }) {
         startsAt: d.startsAt ? new Date(d.startsAt).toISOString() : null,
         endsAt: d.endsAt ? new Date(d.endsAt).toISOString() : null,
       },
-      // Gift packaging options (stored as pantOptions)
-      pantOptions: (form.pantOptions || [])
-        .filter((o) => o.name?.trim())
-        .map((o) => ({
-          name: o.name.trim(),
-          image: o.image || '',
-          price: Number(o.price) || 0,
-          stock: Number(o.stock) || 0,
-          sku: o.sku || '',
-        })),
-      // Extra accessory options (stored as shawlOptions)
-      shawlOptions: (form.shawlOptions || [])
-        .filter((o) => o.name?.trim())
-        .map((o) => ({
-          name: o.name.trim(),
-          image: o.image || '',
-          price: Number(o.price) || 0,
-          stock: Number(o.stock) || 0,
-          sku: o.sku || '',
-        })),
+      isBestSeller: !!form.isBestSeller,
+      isTopSeller: !!form.isTopSeller,
+      isActiveSeller: !!form.isActiveSeller,
+      isFeatured: !!form.isFeatured,
+      isNewArrival: !!form.isNewArrival,
+      isReadyToShip: !!form.isReadyToShip,
+      isActive: forceActive !== null ? forceActive : !!form.isActive,
+      seoTitle: form.seoTitle || '',
+      seoDescription: form.seoDescription || '',
       variants: form.variants.map((v) => {
-        const toPrice = (p) => (p === '' || p == null ? null : Number(p));
-        // Common stock only makes sense for categories that have sizes
-        const isCommonMode = hasSizes && v.stockMode === 'common';
-
-        // No-size category: ONE hidden "One Size" entry holds the stock / price.
-        // Size category: every row needs a name; blank rows are dropped.
-        // Common mode: size rows are just choices, their own stock is forced to 0
-        // (the shared pool lives in variant.commonStock).
-        const sizes = hasSizes
-          ? v.sizes
-              .filter((s) => (s.size || '').trim())
-              .map((s) => ({
-                ...s,
-                size: s.size.trim(),
-                stock: isCommonMode ? 0 : Number(s.stock) || 0,
-                // blank = use the variant price
-                price: toPrice(s.price),
-              }))
-          : [
-              {
-                size: NO_SIZE,
-                stock: Number(v.sizes?.[0]?.stock) || 0,
-                sku: v.sizes?.[0]?.sku || '',
-                price: toPrice(v.sizes?.[0]?.price),
-              },
-            ];
-
+        const isCommon = v.stockMode === 'common';
         return {
-          ...v,
+          ...(v._id ? { _id: v._id } : {}),
+          color: (v.color || '').trim(),
+          colorHex: v.colorHex || '#5B3A2D',
+          images: (v.images || []).filter(Boolean),
           price: Number(v.price),
           compareAtPrice: Number(v.compareAtPrice) || 0,
-          images: v.images.filter(Boolean),
-          stockMode: isCommonMode ? 'common' : 'size',
-          commonStock: isCommonMode ? Math.max(0, Number(v.commonStock) || 0) : 0,
-          sizes,
+          stockMode: isCommon ? 'common' : 'size',
+          commonStock: isCommon ? Math.max(0, Number(v.commonStock) || 0) : 0,
+          sizes: (v.sizes || [])
+            .filter((s) => (s.size || '').trim() && s.size !== NO_SIZE)
+            .map((s) => ({
+              ...(s._id ? { _id: s._id } : {}),
+              size: s.size.trim(),
+              stock: isCommon ? 0 : Math.max(0, Number(s.stock) || 0),
+              sku: (s.sku || '').trim(),
+              price: s.price === '' || s.price == null || Number(s.price) <= 0 ? null : Number(s.price),
+            })),
         };
       }),
     };
-    delete payload.sku;
 
+    setSaving(true);
     try {
       const url = productId ? `/api/products/${productId}` : '/api/products';
       const method = productId ? 'PUT' : 'POST';
-      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
       if (res.ok) {
-        toast.success(productId ? 'Product updated' : 'Product created');
+        toast.success(
+          forceActive === false
+            ? 'Saved as draft (hidden)'
+            : productId
+              ? 'Spice product updated'
+              : 'Spice product created'
+        );
         router.push('/admin/products');
       } else {
-        toast.error(data.error || 'Something went wrong');
+        toast.error(data.error || 'Could not save product');
       }
     } catch (err) {
-      toast.error(err.message || 'Something went wrong');
+      toast.error(err.message || 'Network error');
     } finally {
       setSaving(false);
     }
   }
 
-  return (
-    <form onSubmit={submit} className="space-y-6">
+  function handleSubmit(e) {
+    e.preventDefault();
+    saveProduct(null);
+  }
 
-      {/* Basic Info Card */}
-      <div style={cardStyle}>
-        <p style={sectionHeadStyle}>Product Details</p>
-        <div style={{ height: '1px', background: LINE, marginBottom: '16px' }} />
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
+      {/* 1. Basic Product Information */}
+      <section className={cardCls}>
+        <h2 className={headingCls}>1. Basic Product Information</h2>
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label style={labelStyle}>Product Name *</label>
+            <label className={labelCls}>Product Name *</label>
             <input
               required
-              style={inputStyle}
-              placeholder="e.g. Handwoven Jute Tote Bag"
+              className={inputCls}
+              placeholder="e.g. Turmeric Powder"
               value={form.name}
               onChange={(e) => update('name', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
             />
           </div>
           <div>
-            <label style={labelStyle}>SKU</label>
+            <label className={labelCls}>SKU</label>
             <input
-              disabled
               readOnly
-              style={{ ...inputStyle, background: DISABLED_BG, color: INK_SOFT, cursor: 'not-allowed' }}
+              disabled
+              className={`${inputCls} bg-[#F6EFE6] text-[#806B5E] cursor-not-allowed`}
               value={form.sku || 'Auto-generated from category on save'}
-              title="SKU is generated automatically from the product's category"
             />
           </div>
           <div>
-            <label style={labelStyle}>Category *</label>
+            <label className={labelCls}>Category *</label>
             <select
               required
-              style={inputStyle}
+              className={inputCls}
               value={form.category?._id || form.category}
               onChange={(e) => update('category', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
             >
-              <option value="">Select category</option>
+              <option value="">Select category…</option>
               {categories.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name}{c.hasSizes === false ? ' (no sizes)' : ''}
-                </option>
+                <option key={c._id} value={c._id}>{c.name}</option>
               ))}
             </select>
-            {selectedCategory && !hasSizes && (
-              <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginTop: '4px' }}>
-                This category has no sizes: just enter one stock / price per variant below.
-              </p>
-            )}
           </div>
           <div>
-            <label style={labelStyle}>Material</label>
+            <label className={labelCls}>Tags (comma separated)</label>
             <input
-              style={inputStyle}
-              placeholder="e.g. Leather, Jute, Canvas, Resin, Wood"
-              value={form.fabric}
-              onChange={(e) => update('fabric', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>Tags (comma separated)</label>
-            <input
-              style={inputStyle}
-              placeholder="e.g. handmade, birthday, wedding gift"
-              value={Array.isArray(form.tags) ? form.tags.join(', ') : ''}
-              onChange={(e) => update('tags', e.target.value.split(',').map((t) => t.trim()).filter(Boolean))}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>Weight (grams) *</label>
-            <input
-              required
-              type="number"
-              min="1"
-              step="1"
-              placeholder="e.g. 450 (weight of one piece, packed)"
-              style={inputStyle}
-              value={form.weight ?? ''}
-              onChange={(e) => update('weight', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
+              className={inputCls}
+              placeholder="turmeric, haldi, pure spice, cooking"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
             />
           </div>
           <div className="sm:col-span-2">
-            <label style={labelStyle}>Description</label>
+            <label className={labelCls}>Short Description</label>
+            <input
+              className={inputCls}
+              placeholder="One-line summary displayed below the product title."
+              value={form.shortDescription || ''}
+              onChange={(e) => update('shortDescription', e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Full Description *</label>
             <textarea
-              style={{ ...inputStyle, resize: 'vertical' }}
-              rows={3}
-              value={form.description}
+              required
+              rows={4}
+              className={textareaCls}
+              placeholder="Describe the aroma, flavour profile and culinary uses of this spice."
+              value={form.description || ''}
               onChange={(e) => update('description', e.target.value)}
-              onFocus={(e) => (e.target.style.borderColor = MAROON)}
-              onBlur={(e) => (e.target.style.borderColor = LINE)}
             />
-          </div>
-
-          {/* Size guide / dimensions: one or more images. If left empty, the storefront
-              falls back to this product's category size guide. Shown for ALL categories,
-              because bags and gifts without sizes still need dimensions. */}
-          <div className="sm:col-span-2">
-            <label style={labelStyle}>
-              Size Guide / Dimensions <span style={{ fontWeight: '400', textTransform: 'none', letterSpacing: 0 }}>
-                (optional — e.g. a photo showing bag length × width × height; falls back to the category's guide if left empty)
-              </span>
-            </label>
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-3 mt-2">
-              {(form.sizeChart || []).map((url, idx) => (
-                <div key={idx} className="relative aspect-square overflow-hidden" style={{ borderRadius: '4px', border: `1px solid ${LINE}` }}>
-                  <img src={url} alt="" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeSizeChartImage(idx)}
-                    className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center"
-                    style={{ background: 'rgba(112,45,36,0.8)', color: PAPER }}
-                    aria-label="Remove size guide image"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                disabled={sizeChartUploading}
-                onClick={() => sizeChartFileRef.current?.click()}
-                className="aspect-square flex flex-col items-center justify-center gap-1 disabled:opacity-50"
-                style={{ borderRadius: '4px', border: `1.5px dashed ${MAROON}`, background: WASH, color: MAROON, cursor: 'pointer' }}
-              >
-                {sizeChartUploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                <span style={{ fontSize: '10px', fontFamily: 'sans-serif' }}>{sizeChartUploading ? 'Uploading…' : 'Add'}</span>
-              </button>
-            </div>
-            <input ref={sizeChartFileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleSizeChartFilesChange} />
-          </div>
-
-          {/* Customization options: admin-defined types (e.g. Name Engraving, Strap Colour, Gift Wrap)
-              with choices (sub-types) and an optional extra price per choice. */}
-          <div className="sm:col-span-2">
-            <OptionGroupsEditor
-              value={form.optionGroups}
-              onChange={(v) => update('optionGroups', v)}
-            />
-          </div>
-
-          {/* Free shipping: whole product, or only for selected states */}
-          <div className="sm:col-span-2">
-            <label style={labelStyle}>Free Shipping</label>
-            <div className="flex flex-wrap gap-4 mt-2">
-              {[
-                ['off', 'Normal shipping'],
-                ['all', 'Free in all states'],
-                ['states', 'Free only in selected states'],
-              ].map(([val, text]) => (
-                <label key={val} className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: INK, fontFamily: 'sans-serif' }}>
-                  <input
-                    type="radio"
-                    name="freeShippingMode"
-                    checked={shipMode === val}
-                    onChange={() => setShipMode(val)}
-                    style={{ accentColor: MAROON, width: '15px', height: '15px' }}
-                  />
-                  {text}
-                </label>
-              ))}
-            </div>
-
-            {shipMode === 'states' && (
-              <div className="mt-3">
-                <div className="flex gap-4 mb-2" style={{ fontSize: '12px', fontFamily: 'sans-serif' }}>
-                  <button type="button" style={{ color: MAROON, fontWeight: 500 }} onClick={() => update('freeShippingStates', [...INDIAN_STATES])}>
-                    Select all
-                  </button>
-                  <button type="button" style={{ color: INK_SOFT, fontWeight: 500 }} onClick={() => update('freeShippingStates', [])}>
-                    Clear
-                  </button>
-                  <span style={{ color: INK_SOFT }}>{(form.freeShippingStates || []).length} selected</span>
-                </div>
-                <div
-                  className="grid sm:grid-cols-3 gap-x-4 gap-y-1.5 p-3 overflow-y-auto"
-                  style={{ border: `1px solid ${LINE}`, borderRadius: '4px', maxHeight: '180px' }}
-                >
-                  {INDIAN_STATES.map((st) => (
-                    <label key={st} className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: INK, fontFamily: 'sans-serif' }}>
-                      <input
-                        type="checkbox"
-                        checked={(form.freeShippingStates || []).includes(st)}
-                        onChange={() => toggleArrayValue('freeShippingStates', st)}
-                        style={{ accentColor: MAROON, width: '15px', height: '15px' }}
-                      />
-                      {st}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginTop: '6px' }}>
-              A free-shipping product adds no weight to the shipping charge. If every item in the cart ships free, shipping is ₹0.
-            </p>
-          </div>
-
-          {/* Toggles */}
-          <div className="sm:col-span-2 flex flex-wrap gap-4">
-            {[
-              ['isBestSeller', 'Bestseller'],
-              ['isTopSeller', 'Top Seller'],
-              ['isActiveSeller', 'Active Seller'],
-              ['isFeatured', 'Featured'],
-              ['isActive', 'Active (visible on site)'],
-              ['isReadyToShip', 'Ready to Ship'],
-            ].map(([key, label]) => (
-              <label
-                key={key}
-                className="flex items-center gap-2 text-sm cursor-pointer"
-                style={{ color: INK_SOFT, fontFamily: 'sans-serif' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!form[key]}
-                  onChange={(e) => update(key, e.target.checked)}
-                  style={{ accentColor: MAROON, width: '15px', height: '15px' }}
-                />
-                {label}
-              </label>
-            ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Variants Section */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 style={{ ...sectionHeadStyle, marginBottom: 0 }}>Variants</h2>
+      {/* 2 & 4. Variants, Product Images & Pack Sizes */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-bold text-[#5B3A2D]">2. Product Images &amp; Pack Sizes</h2>
+            <p className="text-xs text-[#806B5E]">
+              Upload product &amp; packaging photos and configure gram/kilogram pack sizes with independent pricing and stock.
+            </p>
+          </div>
           <button
             type="button"
             onClick={addVariant}
-            className="flex items-center gap-1 text-sm font-medium px-4 py-2 transition-colors"
-            style={{
-              background: PAPER,
-              color: MAROON,
-              border: `1px solid ${MAROON}`,
-              borderRadius: '4px',
-              fontFamily: 'sans-serif',
-              cursor: 'pointer',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = MAROON;
-              e.currentTarget.style.color = PAPER;
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = PAPER;
-              e.currentTarget.style.color = MAROON;
-            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[9px] bg-white hover:bg-[#F0E2D2] border border-[#5B3A2D] text-[#5B3A2D] text-xs font-bold transition-colors"
           >
-            <Plus size={16} /> Add Variant
+            <Plus size={15} /> Add Packaging Variant
           </button>
         </div>
 
         {form.variants.map((v, vIdx) => {
-          const isCommonMode = hasSizes && v.stockMode === 'common';
+          const isCommon = v.stockMode === 'common';
           return (
-          <div key={vIdx} style={cardStyle}>
-            {/* Variant header */}
-            <div
-              className="flex justify-between items-center mb-3 pb-2"
-              style={{ borderBottom: `1px solid ${LINE}` }}
-            >
-              <span style={{ fontWeight: '500', fontSize: '13px', color: INK, fontFamily: 'sans-serif' }}>
-                Variant {vIdx + 1}
-              </span>
-              {form.variants.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removeVariant(vIdx)}
-                  style={{ color: INK_SOFT, cursor: 'pointer' }}
-                  aria-label="Remove variant"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
+            <div key={vIdx} className={cardCls}>
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#E8D8C8]">
+                <span className="text-sm font-bold text-[#5B3A2D] inline-flex items-center gap-2">
+                  <ImageIcon size={16} className="text-[#A66A3F]" />
+                  Product Images &amp; Pack Pricing {form.variants.length > 1 ? `(${vIdx + 1})` : ''}
+                </span>
+                {form.variants.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeVariant(vIdx)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#B54735] hover:underline"
+                  >
+                    <Trash2 size={14} /> Remove
+                  </button>
+                )}
+              </div>
 
-            <div className="grid sm:grid-cols-4 gap-3 mb-3">
-              <input
-                placeholder="Colour name (e.g. Tan Brown)"
-                style={inputStyle}
-                value={v.color}
-                onChange={(e) => updateVariant(vIdx, 'color', e.target.value)}
-                onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                onBlur={(e) => (e.target.style.borderColor = LINE)}
-              />
-              <input
-                type="color"
-                style={{ ...inputStyle, padding: '4px', height: '40px' }}
-                value={v.colorHex}
-                onChange={(e) => updateVariant(vIdx, 'colorHex', e.target.value)}
-              />
-              <input
-                required
-                min="1"
-                placeholder="Default price ₹ *"
-                type="number"
-                style={inputStyle}
-                value={v.price}
-                onChange={(e) => updateVariant(vIdx, 'price', e.target.value)}
-                onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                onBlur={(e) => (e.target.style.borderColor = LINE)}
-              />
-              <input
-                placeholder="Compare-at price ₹"
-                type="number"
-                style={inputStyle}
-                value={v.compareAtPrice}
-                onChange={(e) => updateVariant(vIdx, 'compareAtPrice', e.target.value)}
-                onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                onBlur={(e) => (e.target.style.borderColor = LINE)}
-              />
-            </div>
+              {/* Images */}
+              <div className="mb-5">
+                <label className={labelCls}>Product Images *</label>
+                <VariantImageGallery
+                  images={v.images || []}
+                  onChange={(imgs) => updateVariant(vIdx, 'images', imgs)}
+                />
+              </div>
 
-            <p style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', marginBottom: '8px', fontWeight: '500' }}>
-              Images for this colour — click thumbnail to upload
-            </p>
-            {v.images.map((img, imgIdx) => (
-              <ImageSlot
-                key={imgIdx}
-                value={img}
-                onChange={(url) => updateVariantImage(vIdx, imgIdx, url)}
-                onRemove={() => removeVariantImage(vIdx, imgIdx)}
-                showRemove={v.images.length > 1}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={() => addVariantImage(vIdx)}
-              style={{ fontSize: '12px', color: MAROON, fontFamily: 'sans-serif', fontWeight: '500', marginBottom: '12px', cursor: 'pointer' }}
-            >
-              + Add another image
-            </button>
+              {/* Default Selling & Compare-at Price (Packaging Label removed) */}
+              <div className="grid sm:grid-cols-2 gap-4 mb-5">
+                <div>
+                  <label className={labelCls}>Default Selling Price (₹) *</label>
+                  <input
+                    required
+                    type="number"
+                    min="1"
+                    className={inputCls}
+                    placeholder="e.g. 149"
+                    value={v.price}
+                    onChange={(e) => updateVariant(vIdx, 'price', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Compare-at Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    className={inputCls}
+                    placeholder="e.g. 199"
+                    value={v.compareAtPrice}
+                    onChange={(e) => updateVariant(vIdx, 'compareAtPrice', e.target.value)}
+                  />
+                </div>
+              </div>
 
-            {hasSizes ? (
-              <>
-                {/* Stock type: per size, or one common pool for all sizes */}
-                <div className="flex flex-wrap items-center gap-4 mb-2">
-                  <span style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', fontWeight: '500' }}>
-                    Stock type
-                  </span>
-                  {[
-                    ['size', 'Stock per size'],
-                    ['common', 'Common stock (shared by all sizes)'],
-                  ].map(([val, text]) => (
-                    <label
-                      key={val}
-                      className="flex items-center gap-1.5 text-sm cursor-pointer"
-                      style={{ color: INK, fontFamily: 'sans-serif' }}
-                    >
-                      <input
-                        type="radio"
-                        name={`stockMode-${vIdx}`}
-                        checked={(v.stockMode || 'size') === val}
-                        onChange={() => updateVariant(vIdx, 'stockMode', val)}
-                        style={{ accentColor: MAROON, width: '15px', height: '15px' }}
-                      />
-                      {text}
-                    </label>
-                  ))}
+              {/* Stock mode */}
+              <div className="bg-[#F6EFE6] rounded-[12px] border border-[#E8D8C8] p-4 mb-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#A66A3F] mb-2">
+                  Stock Tracking Mode
+                </p>
+                <div className="flex flex-wrap gap-5">
+                  <label className="inline-flex items-center gap-2 text-sm text-[#2B1B15] cursor-pointer">
+                    <input
+                      type="radio"
+                      name={`stockMode-${vIdx}`}
+                      checked={!isCommon}
+                      onChange={() => updateVariant(vIdx, 'stockMode', 'size')}
+                      className="accent-[#5B3A2D] w-4 h-4"
+                    />
+                    Individual Stock Per Pack Size
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm text-[#2B1B15] cursor-pointer">
+                    <input
+                      type="radio"
+                      name={`stockMode-${vIdx}`}
+                      checked={isCommon}
+                      onChange={() => updateVariant(vIdx, 'stockMode', 'common')}
+                      className="accent-[#5B3A2D] w-4 h-4"
+                    />
+                    Common Shared Stock
+                  </label>
                 </div>
 
-                {isCommonMode && (
-                  <div
-                    className="mb-3 p-3"
-                    style={{ border: `1px solid ${LINE}`, borderRadius: '4px', background: WASH }}
-                  >
-                    <label style={labelStyle}>Common stock *</label>
+                {isCommon && (
+                  <div className="mt-3 max-w-[220px]">
+                    <label className={labelCls}>Common Shared Stock *</label>
                     <input
                       required
                       type="number"
                       min="0"
-                      placeholder="e.g. 50 (total pieces for this colour)"
-                      style={{ ...inputStyle, maxWidth: '260px' }}
-                      value={v.commonStock ?? ''}
+                      className={inputCls}
+                      placeholder="e.g. 200"
+                      value={v.commonStock}
                       onChange={(e) => updateVariant(vIdx, 'commonStock', e.target.value)}
-                      onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                      onBlur={(e) => (e.target.style.borderColor = LINE)}
                     />
-                    <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginTop: '6px' }}>
-                      Customers still choose a size, but every order is deducted from this one stock.
-                      Add the sizes you offer below (stock is not needed per size).
-                    </p>
                   </div>
                 )}
+              </div>
 
-                <p style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', fontWeight: '500', marginBottom: '2px' }}>
-                  {isCommonMode ? 'Sizes & Price' : 'Sizes, Stock & Price'}
-                </p>
-                <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginBottom: '8px' }}>
-                  Leave a size's price blank to use the default price above. Customers see each size's price on the product page.
-                </p>
+              {/* Quick pack size suggestions */}
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="text-xs font-semibold text-[#806B5E]">Quick add pack:</span>
+                {SUGGESTED_PACKS.map((pk) => (
+                  <button
+                    key={pk}
+                    type="button"
+                    onClick={() => addPackRow(vIdx, pk)}
+                    className="px-2.5 py-1 rounded-[7px] bg-[#F6EFE6] hover:bg-[#5B3A2D] hover:text-white border border-[#D8B28C] text-[11.5px] font-semibold text-[#5B3A2D] transition-colors"
+                  >
+                    + {pk}
+                  </button>
+                ))}
+              </div>
+
+              {/* Pack Size rows */}
+              <div className="space-y-2.5">
                 {v.sizes.map((s, sIdx) => (
-                  <div key={sIdx} className="flex flex-wrap gap-2 mb-2 items-center">
-                    <input
-                      placeholder="Size (e.g. Small, Medium, Large)"
-                      style={{ ...inputStyle, width: '140px', marginTop: 0 }}
-                      value={s.size}
-                      onChange={(e) => updateSize(vIdx, sIdx, 'size', e.target.value)}
-                      onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                      onBlur={(e) => (e.target.style.borderColor = LINE)}
-                    />
-                    {!isCommonMode && (
+                  <div
+                    key={sIdx}
+                    className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-[10px] border border-[#E8D8C8] bg-[#FFFDF9]"
+                  >
+                    <div className="col-span-1 sm:col-span-3">
+                      <label className="text-[11px] font-semibold text-[#806B5E]">Pack Size *</label>
+                      <input
+                        className={`${inputCls} h-[40px] mt-1`}
+                        placeholder="e.g. 250 g"
+                        value={s.size}
+                        onChange={(e) => updatePackRow(vIdx, sIdx, 'size', e.target.value)}
+                      />
+                    </div>
+                    <div className="col-span-1 sm:col-span-3">
+                      <label className="text-[11px] font-semibold text-[#806B5E]">Pack Price (₹)</label>
                       <input
                         type="number"
                         min="0"
-                        placeholder="Stock *"
-                        style={{ ...inputStyle, width: '90px', marginTop: 0 }}
-                        value={s.stock ?? ''}
-                        onChange={(e) => updateSize(vIdx, sIdx, 'stock', e.target.value)}
-                        onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                        onBlur={(e) => (e.target.style.borderColor = LINE)}
+                        className={`${inputCls} h-[40px] mt-1`}
+                        placeholder="Default"
+                        value={s.price}
+                        onChange={(e) => updatePackRow(vIdx, sIdx, 'price', e.target.value)}
                       />
+                    </div>
+                    {!isCommon && (
+                      <div className="col-span-1 sm:col-span-2">
+                        <label className="text-[11px] font-semibold text-[#806B5E]">Stock *</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className={`${inputCls} h-[40px] mt-1`}
+                          placeholder="0"
+                          value={s.stock}
+                          onChange={(e) => updatePackRow(vIdx, sIdx, 'stock', e.target.value)}
+                        />
+                      </div>
                     )}
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="Price ₹ (optional)"
-                      style={{ ...inputStyle, width: '140px', marginTop: 0 }}
-                      value={s.price ?? ''}
-                      onChange={(e) => updateSize(vIdx, sIdx, 'price', e.target.value)}
-                      onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                      onBlur={(e) => (e.target.style.borderColor = LINE)}
-                    />
-                    <input
-                      placeholder="SKU (optional)"
-                      style={{ ...inputStyle, flex: 1, minWidth: '120px', marginTop: 0 }}
-                      value={s.sku}
-                      onChange={(e) => updateSize(vIdx, sIdx, 'sku', e.target.value)}
-                      onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                      onBlur={(e) => (e.target.style.borderColor = LINE)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeSize(vIdx, sIdx)}
-                      style={{ color: INK_SOFT, cursor: 'pointer', flexShrink: 0 }}
-                      aria-label="Remove size"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className={`col-span-1 ${isCommon ? 'sm:col-span-5' : 'sm:col-span-3'}`}>
+                      <label className="text-[11px] font-semibold text-[#806B5E]">Pack SKU</label>
+                      <input
+                        className={`${inputCls} h-[40px] mt-1`}
+                        placeholder="Optional"
+                        value={s.sku || ''}
+                        onChange={(e) => updatePackRow(vIdx, sIdx, 'sku', e.target.value)}
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 flex justify-end pb-1.5">
+                      {v.sizes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePackRow(vIdx, sIdx)}
+                          aria-label="Remove pack size"
+                          className="p-2 text-[#B54735] hover:bg-[#B54735]/10 rounded-[8px]"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => addSize(vIdx)}
-                  style={{ fontSize: '12px', color: MAROON, fontFamily: 'sans-serif', fontWeight: '500', cursor: 'pointer' }}
-                >
-                  + Add size
-                </button>
-              </>
-            ) : (
-              <>
-                {/* No-size category: one stock / price row, no size name */}
-                <p style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', fontWeight: '500', marginBottom: '2px' }}>
-                  Stock &amp; Price
-                </p>
-                <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginBottom: '8px' }}>
-                  This category has no sizes. Leave the price blank to use the default price above.
-                </p>
-                <div className="flex flex-wrap gap-2 mb-2 items-center">
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    placeholder="Stock *"
-                    style={{ ...inputStyle, width: '110px', marginTop: 0 }}
-                    value={v.sizes?.[0]?.stock ?? ''}
-                    onChange={(e) => updateSize(vIdx, 0, 'stock', e.target.value)}
-                    onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                    onBlur={(e) => (e.target.style.borderColor = LINE)}
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Price ₹ (optional)"
-                    style={{ ...inputStyle, width: '150px', marginTop: 0 }}
-                    value={v.sizes?.[0]?.price ?? ''}
-                    onChange={(e) => updateSize(vIdx, 0, 'price', e.target.value)}
-                    onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                    onBlur={(e) => (e.target.style.borderColor = LINE)}
-                  />
-                  <input
-                    placeholder="SKU (optional)"
-                    style={{ ...inputStyle, flex: 1, minWidth: '120px', marginTop: 0 }}
-                    value={v.sizes?.[0]?.sku ?? ''}
-                    onChange={(e) => updateSize(vIdx, 0, 'sku', e.target.value)}
-                    onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                    onBlur={(e) => (e.target.style.borderColor = LINE)}
-                  />
-                </div>
-              </>
-            )}
-          </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => addPackRow(vIdx)}
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#5B3A2D] hover:underline"
+              >
+                <Plus size={14} /> Add Custom Pack Size
+              </button>
+            </div>
           );
         })}
-      </div>
+      </section>
 
-      {/* Discount: the offer price is used ONLY when a customer buys this product
-          from the Discounts section. Product pages and category pages keep showing
-          the original price. Stock is the same stock entered above. */}
-      {/* <div style={cardStyle}>
-        <div className="flex items-center justify-between mb-3">
-          <p style={{ ...sectionHeadStyle, marginBottom: 0 }}>Discount</p>
-          <label
-            className="flex items-center gap-2 text-sm cursor-pointer"
-            style={{ color: INK, fontFamily: 'sans-serif' }}
-          >
+      {/* 3. Spice Information */}
+      <section className={cardCls}>
+        <h2 className={headingCls}>3. Spice Information</h2>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Ingredients</label>
+            <textarea
+              rows={2}
+              className={textareaCls}
+              placeholder="e.g. 100% pure turmeric."
+              value={form.ingredients || ''}
+              onChange={(e) => update('ingredients', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Origin</label>
+            <input
+              className={inputCls}
+              placeholder="e.g. Erode, Tamil Nadu"
+              value={form.origin || ''}
+              onChange={(e) => update('origin', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Processing Method</label>
+            <input
+              className={inputCls}
+              placeholder="e.g. Sun-dried and finely ground"
+              value={form.processingMethod || ''}
+              onChange={(e) => update('processingMethod', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Shelf Life</label>
+            <input
+              className={inputCls}
+              placeholder="e.g. 12 months from packing"
+              value={form.shelfLife || ''}
+              onChange={(e) => update('shelfLife', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Product Type</label>
+            <select
+              className={inputCls}
+              value={form.productType || ''}
+              onChange={(e) => update('productType', e.target.value)}
+            >
+              <option value="">Select type…</option>
+              {PRODUCT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Storage Instructions</label>
+            <textarea
+              rows={2}
+              className={textareaCls}
+              placeholder="Store in a cool, dry airtight container away from direct sunlight."
+              value={form.storageInstructions || ''}
+              onChange={(e) => update('storageInstructions', e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2 pt-3 border-t border-[#E8D8C8] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <label className={labelCls} style={{ marginBottom: 0 }}>
+                  Product Highlights (optional)
+                </label>
+                <p className={hintCls} style={{ marginTop: '2px' }}>
+                  Shown as feature tiles beside the description on the product details page (up to 4).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={(form.highlights || []).length >= 4}
+                onClick={() =>
+                  update('highlights', [...(form.highlights || []), { title: '', subtitle: '' }])
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] bg-[#F6EFE6] hover:bg-[#F0E2D2] border border-[#D8B28C] text-xs font-bold text-[#5B3A2D] disabled:opacity-45"
+              >
+                <Plus size={13} /> Add Highlight
+              </button>
+            </div>
+
+            {(form.highlights || []).map((h, idx) => (
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                <input
+                  className={`${inputCls} sm:col-span-5`}
+                  placeholder="Title (e.g. Traditional)"
+                  value={h.title || ''}
+                  onChange={(e) => {
+                    const next = [...(form.highlights || [])];
+                    next[idx] = { ...next[idx], title: e.target.value };
+                    update('highlights', next);
+                  }}
+                />
+                <input
+                  className={`${inputCls} sm:col-span-6`}
+                  placeholder="Subtitle (e.g. Blend)"
+                  value={h.subtitle || ''}
+                  onChange={(e) => {
+                    const next = [...(form.highlights || [])];
+                    next[idx] = { ...next[idx], subtitle: e.target.value };
+                    update('highlights', next);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => update('highlights', (form.highlights || []).filter((_, i) => i !== idx))}
+                  aria-label="Remove highlight"
+                  className="sm:col-span-1 p-2.5 rounded-[8px] text-[#B54735] hover:bg-[#B54735]/10 justify-self-end"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Nutritional Information (Shipping controlled globally in Store Settings) */}
+      <section className={cardCls}>
+        <h2 className={headingCls}>4. Nutritional Information (per 100 g, optional)</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+          {[
+            ['energy', 'Energy (kcal)'],
+            ['protein', 'Protein (g)'],
+            ['carbohydrates', 'Carbohydrates (g)'],
+            ['totalFat', 'Total Fat (g)'],
+            ['dietaryFibre', 'Dietary Fibre (g)'],
+            ['sugar', 'Sugar (g)'],
+            ['sodium', 'Sodium (mg)'],
+          ].map(([key, label]) => (
+            <div key={key}>
+              <label className={labelCls}>{label}</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className={inputCls}
+                placeholder="—"
+                value={form.nutrition[key]}
+                onChange={(e) => updateNutrition(key, e.target.value)}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4">
+          <label className={labelCls}>Additional Nutrition Notes (optional)</label>
+          <input
+            className={inputCls}
+            placeholder="e.g. Naturally rich in curcumin, tested per batch."
+            value={form.nutritionInfo || ''}
+            onChange={(e) => update('nutritionInfo', e.target.value)}
+          />
+        </div>
+      </section>
+
+      {/* 7. Visibility & Marketing */}
+      <section className={cardCls}>
+        <h2 className={headingCls}>5. Product Visibility &amp; Marketing</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+          {[
+            ['isBestSeller', 'Bestseller'],
+            ['isTopSeller', 'Top Seller'],
+            ['isActiveSeller', 'Active Seller'],
+            ['isFeatured', 'Featured Product'],
+            ['isNewArrival', 'New Arrival'],
+            ['isActive', 'Active (Visible on site)'],
+            ['isReadyToShip', 'Ready to Ship'],
+          ].map(([key, label]) => (
+            <label
+              key={key}
+              className="flex items-center gap-2.5 p-3 rounded-[10px] border border-[#E8D8C8] bg-[#F6EFE6]/45 text-sm font-medium text-[#2B1B15] cursor-pointer hover:border-[#D8B28C]"
+            >
+              <input
+                type="checkbox"
+                checked={!!form[key]}
+                onChange={(e) => update(key, e.target.checked)}
+                className="accent-[#5B3A2D] w-4 h-4"
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </section>
+
+      {/* 8. Promotional Discount */}
+      <section className={cardCls}>
+        <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#E8D8C8]">
+          <h2 className="text-[16px] font-bold text-[#5B3A2D]">6. Promotional Discount</h2>
+          <label className="inline-flex items-center gap-2 text-sm font-semibold text-[#5B3A2D] cursor-pointer">
             <input
               type="checkbox"
               checked={!!form.discount?.isActive}
               onChange={(e) => updateDiscount('isActive', e.target.checked)}
-              style={{ accentColor: MAROON, width: '15px', height: '15px' }}
+              className="accent-[#5B3A2D] w-4 h-4"
             />
-            Show in Discounts section
+            Enable Discount
           </label>
         </div>
-        <p style={{ fontSize: '12px', color: INK_SOFT, fontFamily: 'sans-serif', marginBottom: form.discount?.isActive ? '12px' : 0 }}>
-          When on, this product also appears on the Discounts page with the offer price. The same product still sells
-          at the original price everywhere else, from the same stock.
-        </p>
 
         {form.discount?.isActive && (
-          <>
-            <div className="grid sm:grid-cols-4 gap-3">
+          <div className="space-y-4">
+            <div className="grid sm:grid-cols-4 gap-3.5">
               <div>
-                <label style={labelStyle}>Discount type</label>
+                <label className={labelCls}>Discount Type</label>
                 <select
-                  style={inputStyle}
+                  className={inputCls}
                   value={form.discount.type}
                   onChange={(e) => updateDiscount('type', e.target.value)}
-                  onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                  onBlur={(e) => (e.target.style.borderColor = LINE)}
                 >
-                  <option value="percent">Percent (% off)</option>
-                  <option value="flat">Flat (₹ off)</option>
+                  <option value="percent">Percentage (%)</option>
+                  <option value="flat">Fixed Amount (₹)</option>
                 </select>
               </div>
               <div>
-                <label style={labelStyle}>{form.discount.type === 'percent' ? 'Percent off' : 'Rupees off'}</label>
+                <label className={labelCls}>Value</label>
                 <input
                   type="number"
                   min="0"
-                  placeholder={form.discount.type === 'percent' ? 'e.g. 20' : 'e.g. 150'}
-                  style={inputStyle}
+                  className={inputCls}
+                  placeholder={form.discount.type === 'percent' ? 'e.g. 20' : 'e.g. 50'}
                   value={form.discount.value}
                   onChange={(e) => updateDiscount('value', e.target.value)}
-                  onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                  onBlur={(e) => (e.target.style.borderColor = LINE)}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Starts (optional)</label>
+                <label className={labelCls}>Start Date (optional)</label>
                 <input
                   type="datetime-local"
-                  style={inputStyle}
+                  className={inputCls}
                   value={form.discount.startsAt}
                   onChange={(e) => updateDiscount('startsAt', e.target.value)}
-                  onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                  onBlur={(e) => (e.target.style.borderColor = LINE)}
                 />
               </div>
               <div>
-                <label style={labelStyle}>Ends (optional)</label>
+                <label className={labelCls}>End Date (optional)</label>
                 <input
                   type="datetime-local"
-                  style={inputStyle}
+                  className={inputCls}
                   value={form.discount.endsAt}
                   onChange={(e) => updateDiscount('endsAt', e.target.value)}
-                  onFocus={(e) => (e.target.style.borderColor = MAROON)}
-                  onBlur={(e) => (e.target.style.borderColor = LINE)}
                 />
               </div>
             </div>
-
             {discountPreview != null && (
-              <p style={{ fontSize: '13px', color: INK, fontFamily: 'sans-serif', marginTop: '12px' }}>
-                Lowest price: {formatINR(previewBasePrice)} →{' '}
-                <b style={{ color: MAROON }}>{formatINR(discountPreview)}</b> in the Discounts section
+              <p className="text-sm text-[#2B1B15] bg-[#F6EFE6] border border-[#E8D8C8] px-4 py-2.5 rounded-[10px]">
+                Preview lowest pack price: <strong>{formatINR(previewBasePrice)}</strong> →{' '}
+                <strong className="text-[#477A45]">{formatINR(discountPreview)}</strong>
               </p>
             )}
-            <p style={{ fontSize: '11px', color: INK_SOFT, fontFamily: 'sans-serif', marginTop: '6px' }}>
-              The discount applies to the size/variant price only. Gift packaging, extra accessory and customization extras are charged in full.
-              Leave start and end empty to run it until you switch it off.
-            </p>
-          </>
+          </div>
         )}
-      </div> */}
+      </section>
 
-      {/* Gift Packaging Options (stored as pantOptions): optional, product-level */}
-      <AddonOptionsEditor
-        title="Gift Packaging Options"
-        nameHint="Name (e.g. Gift Box, Gift Bag, Ribbon Wrap)"
-        options={form.pantOptions}
-        onAdd={() => addAddonOption('pantOptions')}
-        onUpdate={(idx, key, value) => updateAddonOption('pantOptions', idx, key, value)}
-        onRemove={(idx) => removeAddonOption('pantOptions', idx)}
-      />
+      {/* 9. SEO Information */}
+      <section className={cardCls}>
+        <h2 className={headingCls}>7. SEO Information</h2>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className={labelCls}>SEO Title</label>
+            <input
+              className={inputCls}
+              placeholder="e.g. Pure Turmeric Powder | Spiceyard"
+              value={form.seoTitle || ''}
+              onChange={(e) => update('seoTitle', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Product Slug</label>
+            <input
+              className={inputCls}
+              placeholder="Auto-generated from product name"
+              value={form.slug || ''}
+              onChange={(e) => update('slug', e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls}>SEO Description</label>
+            <textarea
+              rows={2}
+              className={textareaCls}
+              placeholder="Search-engine snippet describing this spice."
+              value={form.seoDescription || ''}
+              onChange={(e) => update('seoDescription', e.target.value)}
+            />
+          </div>
+        </div>
+      </section>
 
-      {/* Extra Accessory Options (stored as shawlOptions): optional, product-level */}
-      <AddonOptionsEditor
-        title="Extra Accessory Options"
-        nameHint="Name (e.g. Keychain, Strap, Matching Pouch)"
-        options={form.shawlOptions}
-        onAdd={() => addAddonOption('shawlOptions')}
-        onUpdate={(idx, key, value) => updateAddonOption('shawlOptions', idx, key, value)}
-        onRemove={(idx) => removeAddonOption('shawlOptions', idx)}
-      />
-
-      {/* Submit button */}
-      <button
-        disabled={saving}
-        className="w-full sm:w-auto px-8 py-3 font-semibold text-sm transition-opacity"
-        style={{
-          background: ROSE,
-          color: PAPER,
-          border: 'none',
-          borderRadius: '4px',
-          fontFamily: 'sans-serif',
-          fontSize: '14px',
-          letterSpacing: '0.02em',
-          cursor: saving ? 'not-allowed' : 'pointer',
-          opacity: saving ? 0.6 : 1,
-        }}
-      >
-        {saving ? 'Saving...' : productId ? 'Update Product' : 'Create Product'}
-      </button>
+      {/* Footer Actions */}
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+        <Link
+          href="/admin/products"
+          className="px-5 py-3 rounded-[10px] bg-white hover:bg-[#F0E2D2] border border-[#E8D8C8] text-sm font-semibold text-[#2B1B15] transition-colors"
+        >
+          Cancel
+        </Link>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => saveProduct(false)}
+          className="px-5 py-3 rounded-[10px] bg-[#F0E2D2] hover:bg-[#D8B28C] border border-[#D8B28C] text-sm font-bold text-[#5B3A2D] transition-colors disabled:opacity-50"
+        >
+          Save as Draft
+        </button>
+        <button
+          type="submit"
+          disabled={saving}
+          className="px-7 py-3 rounded-[10px] bg-[#5B3A2D] hover:bg-[#452A20] text-white text-sm font-bold shadow-[0_8px_18px_-8px_rgba(91,58,45,0.5)] transition-colors disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : productId ? 'Update Product' : 'Create Product'}
+        </button>
+      </div>
     </form>
   );
 }

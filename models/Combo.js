@@ -33,7 +33,7 @@ const SizeChartRowSchema = new mongoose.Schema(
 
 const ComboSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['multi-product', 'color-pack'], default: 'multi-product' },
+    type: { type: String, enum: ['multi-product', 'spice-pack', 'color-pack'], default: 'multi-product' },
     name: { type: String, required: true },
     slug: { type: String, required: true, unique: true },
     images: [{ type: String }],
@@ -43,9 +43,15 @@ const ComboSchema = new mongoose.Schema(
       {
         product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
         variantId: { type: String },
-        size: { type: String }
+        size: { type: String },
+        qty: { type: Number, default: 1, min: 1 }
       }
     ],
+    // Single-spice multi-pack bundle fields (type === 'spice-pack')
+    packSize: { type: String, default: '' },
+    bundleQty: { type: Number, default: 1, min: 1 },
+    stock: { type: Number, default: null, min: 0 },
+
     comboPrice: { type: Number, default: 0 },
     originalPrice: { type: Number, default: 0 },
 

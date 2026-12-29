@@ -82,7 +82,7 @@ export default function CourierPage() {
     <div className="min-h-screen bg-[#702D24] flex items-center justify-center p-5">
       <form onSubmit={(e) => send('/api/courier/login', e)} className={`${card} w-full max-w-sm space-y-4 p-6 border-t-4 border-t-[#D4AF37]`}>
         <div className="text-center text-[#702D24]">
-          <h1 className="text-2xl" style={serif}>Mithraa Enterprises</h1>
+          <h1 className="text-2xl" style={serif}>Spiceyard</h1>
           <p className="mt-1 text-sm text-[#8A5F58]">Courier partner sign in</p>
         </div>
         <input name="email" type="email" required autoComplete="username" placeholder="Email" className={input} />

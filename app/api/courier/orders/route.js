@@ -27,7 +27,7 @@ export async function GET(req) {
   return NextResponse.json({
     name: me.name,
     from: {
-      name: process.env.STORE_FROM_NAME || 'Mithraa Enterprises',
+      name: process.env.STORE_FROM_NAME || 'Spiceyard',
       address: process.env.STORE_FROM_ADDRESS || '',
       phone: process.env.STORE_FROM_PHONE || ''
     },

@@ -3,209 +3,267 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Trash2, ShoppingBag, Minus, Plus, ArrowRight, Tag } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useCart, cartKey, formatSelections } from '@/components/CartContext';
-import DeliveryBadge from '@/components/DeliveryBadge';
 import { formatINR } from '@/lib/utils';
-import { Trash2, ShoppingBag, Weight } from 'lucide-react';
-
-// Theme: rose pink / champagne gold / maroon (keep in sync with the homepage)
-const INK = '#4A211B';                     // Dark Brown: primary text
-const INK_SOFT = '#8A5F58';                // muted brown: secondary text
-const ROSE = '#D96B91';                    // Rose Pink: primary (icon, unit price)
-const MAROON = '#702D24';                  // Deep Maroon: headings, subtotal
-const BLUSH = '#F8DDE6';                   // Blush Pink: image placeholder, weight bar
-const GOLD_LIGHT = '#F5E6A8';              // Light Gold: "Offer price" badge
-const PAPER = '#FDF2F5';                   // Soft Pink: page background
-const CARD = '#FFFFFF';                    // Pure White: cart list, qty stepper
-const LINE = 'rgba(183, 110, 121, 0.35)';  // Rose Gold at 35%: borders / dividers
-const FONT_SERIF = "Georgia, 'Times New Roman', serif";
-
-const primaryBtn =
-  'text-sm font-semibold text-white transition-colors bg-[#D96B91] hover:bg-[#C77A91]';
 
 export default function CartPage() {
   const { items, updateQty, removeItem, subtotal, totalPieces } = useCart();
-  const [totalWeight, setTotalWeight] = useState(null); // grams, from the server
+  const [shippingFee, setShippingFee] = useState(null);
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [discount, setDiscount] = useState(0);
+  const [applying, setApplying] = useState(false);
 
-  // The server looks up product / combo weights in the database
-  // (same request the checkout page uses for shipping).
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+
   useEffect(() => {
-    setTotalWeight(null);
     if (items.length === 0) return;
-
-    let cancelled = false; // ignore replies for an older cart
-    (async () => {
-      try {
-        const res = await fetch('/api/admin/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            subtotal,
-            totalQty: totalPieces,
-            state: '',
-            items: items.map((i) => ({
-              productId: i.productId,
-              comboId: i.comboId,
-              isCombo: i.isCombo || false,
-              qty: i.qty,
-              packDetails: i.packDetails,
-            })),
-          }),
-        });
-        const data = await res.json();
-        if (!cancelled && res.ok && data.totalWeight > 0) {
-          setTotalWeight(data.totalWeight);
-        }
-      } catch {
-        // Weight is only for information, so the cart still works without it.
-      }
-    })();
-
+    let cancelled = false;
+    fetch('/api/admin/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subtotal: discountedSubtotal,
+        totalQty: totalPieces,
+        state: 'Tamil Nadu',
+        items: items.map((i) => ({
+          productId: i.productId,
+          comboId: i.comboId,
+          isCombo: i.isCombo || false,
+          qty: i.qty,
+          packDetails: i.packDetails,
+        })),
+      }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && typeof d.shippingCost === 'number') setShippingFee(d.shippingCost);
+      })
+      .catch(() => {});
     return () => { cancelled = true; };
-  }, [items, subtotal, totalPieces]);
+  }, [items, discountedSubtotal, totalPieces]);
+
+  async function applyCoupon(e) {
+    e?.preventDefault();
+    const code = couponCode.trim();
+    if (!code) return;
+    setApplying(true);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        setDiscount(data.discount);
+        setAppliedCoupon(code.toUpperCase());
+        toast.success(data.message || 'Coupon applied!');
+      } else {
+        setDiscount(0);
+        setAppliedCoupon('');
+        toast.error(data.message || 'Invalid coupon code');
+      }
+    } catch {
+      toast.error('Could not validate coupon');
+    } finally {
+      setApplying(false);
+    }
+  }
 
   if (items.length === 0) {
     return (
-      <div className="min-h-[60vh]" style={{ background: PAPER }}>
-        <div className="max-w-md mx-auto px-5 py-24 text-center">
-          <ShoppingBag size={28} strokeWidth={1.5} className="mx-auto mb-4" style={{ color: ROSE, opacity: 0.7 }} />
-          <p className="text-[15px] mb-1" style={{ color: MAROON, fontFamily: FONT_SERIF }}>Your cart is empty</p>
-          <p className="text-sm mb-7" style={{ color: INK_SOFT }}>Add something beautiful from our collection.</p>
-          <Link href="/" className={`inline-block px-6 py-3 ${primaryBtn}`} style={{ borderRadius: '4px' }}>
-            Continue Shopping
+      <div className="min-h-[65vh] bg-[#F6EFE6] flex items-center justify-center px-4 py-20">
+        <div className="bg-white rounded-[20px] border border-[#E8D8C8] p-10 max-w-md w-full text-center shadow-card">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[#F6EFE6] border border-[#E8D8C8] flex items-center justify-center text-[#A66A3F]">
+            <ShoppingBag size={28} />
+          </div>
+          <h1 className="text-2xl font-bold text-[#2B1B15]">Your cart is empty</h1>
+          <p className="text-sm text-[#705B4F] mt-2">
+            Explore our pure whole spices, aromatic powders and traditional masala blends.
+          </p>
+          <Link href="/products" className="mt-6 btn-primary inline-flex items-center gap-2 text-sm">
+            Continue Shopping <ArrowRight size={15} />
           </Link>
         </div>
       </div>
     );
   }
 
+  const grandTotal = discountedSubtotal + (shippingFee ?? 0);
+
   return (
-    <div style={{ background: PAPER }}>
-      <div className="max-w-3xl mx-auto px-5 sm:px-8 py-10 sm:py-14">
-        {/* Heading + delivery badge */}
-        <div className="flex items-center justify-between gap-3 mb-8">
-          <h1 className="shrink-0 text-[24px] sm:text-[28px]" style={{ fontFamily: FONT_SERIF, color: MAROON }}>
-            Your Cart
+    <div className="bg-[#F6EFE6] min-h-screen py-8 sm:py-12">
+      <div className="sy-container">
+        <div className="mb-8">
+          <nav className="flex items-center gap-2 text-xs text-[#705B4F] mb-3">
+            <Link href="/" className="hover:text-[#5B3A2D]">Home</Link>
+            <span>/</span>
+            <span className="text-[#2B1B15] font-semibold">Cart</span>
+          </nav>
+          <h1 className="text-[28px] sm:text-[36px] font-bold text-[#2B1B15]">
+            Your Cart <span className="text-[#705B4F] font-semibold text-xl">({items.length} {items.length === 1 ? 'Item' : 'Items'})</span>
           </h1>
-          <div className="flex-1 min-w-0 flex justify-end">
-            <DeliveryBadge />
-          </div>
         </div>
 
-        <div
-          className="px-4 sm:px-5"
-          style={{ background: CARD, border: `1px solid ${LINE}`, borderRadius: '4px' }}
-        >
-          {items.map((item, idx) => {
-            const key = cartKey(item);
-            const selText = formatSelections(item);
-            const legacy = [item.sleeveType, item.zipType].filter(Boolean).join(' · ');
-            const details = [selText, legacy].filter(Boolean).join(' · ');
-            return (
-              <div
-                key={key}
-                className="flex gap-4 py-5"
-                style={{ borderTop: idx === 0 ? 'none' : `1px solid ${LINE}` }}
-              >
-                {/* Product image */}
-                <div className="relative shrink-0 w-16 h-20 sm:w-20 sm:h-24 overflow-hidden" style={{ background: BLUSH, borderRadius: '3px' }}>
-                  <Image src={item.image || '/placeholder.png'} alt={item.name} fill className="object-cover" />
-                </div>
+        <div className="grid lg:grid-cols-12 gap-7 items-start">
+          {/* Items panel */}
+          <div className="lg:col-span-8 bg-white rounded-[18px] border border-[#E8D8C8] divide-y divide-[#E8D8C8]">
+            {items.map((item) => {
+              const key = cartKey(item);
+              const selText = formatSelections(item);
+              return (
+                <div key={key} className="p-4 sm:p-6 flex gap-4 sm:gap-5">
+                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[12px] bg-[#F6EFE6] border border-[#E8D8C8] overflow-hidden shrink-0">
+                    <Image
+                      src={item.image || '/images/products/turmeric-powder.jpg'}
+                      alt={item.name}
+                      fill
+                      sizes="96px"
+                      className="object-cover object-center"
+                    />
+                  </div>
 
-                {/* Product info */}
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm line-clamp-1" style={{ color: INK }}>{item.name}</p>
-                  <p className="text-xs mt-1" style={{ color: INK_SOFT }}>
-                    Color: {item.color} &nbsp;·&nbsp; Size: {item.size}
-                  </p>
-                  {details && (
-                    <p className="text-xs mt-0.5" style={{ color: INK_SOFT }}>{details}</p>
-                  )}
-                  {item.isCombo && item.pieces > 1 && (
-                    <p className="text-xs mt-0.5" style={{ color: INK_SOFT }}>
-                      {item.pieces} pieces{item.qty > 1 ? ` each · ${item.qty * item.pieces} total` : ''}
-                    </p>
-                  )}
-                  <p className="text-sm mt-1.5 font-medium" style={{ color: ROSE }}>
-                    {formatINR(item.price)}
-                    {item.priceSource === 'discount' && (
-                      <span
-                        className="ml-2 text-[10px] uppercase tracking-wider px-1.5 py-0.5"
-                        style={{ background: GOLD_LIGHT, color: MAROON, borderRadius: '2px' }}
-                      >
-                        Offer price
-                      </span>
-                    )}
-                  </p>
-
-                  {/* Qty controls + remove */}
-                  <div className="flex items-center gap-4 mt-3">
-                    <div className="flex items-center" style={{ border: `1px solid ${LINE}`, borderRadius: '3px', background: CARD }}>
-                      <button
-                        onClick={() => updateQty(key, item.qty - 1)}
-                        className="px-2.5 py-1 text-sm transition-colors hover:bg-[#F8DDE6] active:bg-[#F8DDE6]"
-                        style={{ color: INK }}
-                        aria-label="Decrease quantity"
-                      >
-                        −
-                      </button>
-                      <span className="px-3 py-1 text-sm" style={{ color: INK, borderLeft: `1px solid ${LINE}`, borderRight: `1px solid ${LINE}` }}>
-                        {item.qty}
-                      </span>
-                      <button
-                        onClick={() => updateQty(key, item.qty + 1)}
-                        className="px-2.5 py-1 text-sm transition-colors hover:bg-[#F8DDE6] active:bg-[#F8DDE6]"
-                        style={{ color: INK }}
-                        aria-label="Increase quantity"
-                      >
-                        +
-                      </button>
+                  <div className="flex-1 min-w-0 flex flex-col">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-base font-bold text-[#2B1B15]">{item.name}</h3>
+                        <p className="text-xs text-[#705B4F] mt-0.5">
+                          {[
+                            item.size && item.size !== 'One Size' ? `Pack: ${item.size}` : null,
+                            item.color && item.color !== 'Standard' ? item.color : null,
+                            selText,
+                          ].filter(Boolean).join(' · ') || 'Standard Pack'}
+                        </p>
+                      </div>
+                      <p className="text-base sm:text-lg font-bold text-[#2B1B15] shrink-0">
+                        {formatINR(item.price * item.qty)}
+                      </p>
                     </div>
 
-                    <button
-                      onClick={() => removeItem(key)}
-                      className="transition-colors text-[#8A5F58] hover:text-[#B0503A]"
-                      aria-label="Remove item"
-                    >
-                      <Trash2 size={15} strokeWidth={1.5} />
-                    </button>
+                    <div className="mt-auto pt-4 flex items-center justify-between flex-wrap gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="inline-flex items-center rounded-[9px] border border-[#E8D8C8] bg-[#F6EFE6]">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(key, item.qty - 1)}
+                            aria-label="Decrease quantity"
+                            className="w-8 h-8 flex items-center justify-center text-[#5B3A2D] hover:bg-[#F0E2D2] rounded-l-[9px]"
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <span className="w-9 text-center text-sm font-bold text-[#2B1B15]">{item.qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(key, item.qty + 1)}
+                            aria-label="Increase quantity"
+                            className="w-8 h-8 flex items-center justify-center text-[#5B3A2D] hover:bg-[#F0E2D2] rounded-r-[9px]"
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                        <span className="text-xs text-[#705B4F]">{formatINR(item.price)} each</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeItem(key)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#B54735] hover:underline"
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                {/* Line total */}
-                <p className="text-sm font-medium shrink-0 self-start pt-0.5" style={{ color: INK }}>
-                  {formatINR(item.price * item.qty)}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Total weight */}
-        {totalWeight !== null && (
-          <div
-            className="flex items-center gap-2.5 mt-3 px-4 py-2.5 text-sm font-semibold"
-            style={{ background: BLUSH, color: INK, borderRadius: '4px' }}
-          >
-            <Weight size={18} strokeWidth={1.75} />
-            Weight: {Math.round(totalWeight)} gm
+              );
+            })}
           </div>
-        )}
 
-        {/* Subtotal */}
-        <div className="flex items-center justify-between pt-6 mt-2">
-          <span className="text-sm" style={{ color: INK_SOFT }}>Subtotal</span>
-          <span className="text-lg font-semibold" style={{ color: MAROON, fontFamily: FONT_SERIF }}>{formatINR(subtotal)}</span>
+          {/* Summary panel */}
+          <aside className="lg:col-span-4 bg-white rounded-[18px] border border-[#E8D8C8] p-6 shadow-card lg:sticky lg:top-28 space-y-5">
+            <h2 className="text-lg font-bold text-[#2B1B15]">Order Summary</h2>
+
+            {/* Coupon */}
+            <form onSubmit={applyCoupon} className="space-y-2">
+              <label className="text-xs font-semibold text-[#705B4F] flex items-center gap-1.5">
+                <Tag size={13} className="text-[#A66A3F]" /> Have a coupon code?
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  placeholder="Enter code"
+                  disabled={!!appliedCoupon}
+                  className="flex-1 px-3 py-2 rounded-[9px] bg-[#F6EFE6] border border-[#E8D8C8] text-sm text-[#2B1B15] outline-none focus:border-[#5B3A2D] uppercase"
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => { setAppliedCoupon(''); setDiscount(0); setCouponCode(''); }}
+                    className="px-3.5 py-2 rounded-[9px] border border-[#E8D8C8] text-xs font-bold text-[#B54735]"
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={applying || !couponCode.trim()}
+                    className="px-4 py-2 rounded-[9px] bg-[#5B3A2D] hover:bg-[#452A20] text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                )}
+              </div>
+              {appliedCoupon && (
+                <p className="text-xs font-semibold text-[#477A45]">
+                  {appliedCoupon} applied — saving {formatINR(discount)}
+                </p>
+              )}
+            </form>
+
+            <div className="space-y-2.5 text-sm border-t border-[#E8D8C8] pt-4">
+              <div className="flex justify-between text-[#705B4F]">
+                <span>Subtotal</span>
+                <span className="font-semibold text-[#2B1B15]">{formatINR(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-[#477A45]">
+                  <span>Discount</span>
+                  <span className="font-semibold">−{formatINR(discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-[#705B4F]">
+                <span>Estimated Shipping</span>
+                <span className="font-semibold text-[#2B1B15]">
+                  {shippingFee === null ? '—' : shippingFee === 0 ? 'Free' : formatINR(shippingFee)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-4 border-t border-[#E8D8C8]">
+              <span className="text-base font-bold text-[#2B1B15]">Total</span>
+              <span className="text-2xl font-bold text-[#5B3A2D]">{formatINR(grandTotal)}</span>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <Link
+                href="/checkout"
+                className="w-full btn-primary inline-flex items-center justify-center gap-2 text-sm py-3.5"
+              >
+                Proceed to Checkout <ArrowRight size={16} />
+              </Link>
+              <Link
+                href="/products"
+                className="w-full btn-secondary block text-center text-sm py-3"
+              >
+                Continue Shopping
+              </Link>
+            </div>
+          </aside>
         </div>
-
-        {/* Checkout CTA */}
-        <Link
-          href="/checkout"
-          className={`block w-full text-center mt-6 py-3.5 ${primaryBtn}`}
-          style={{ borderRadius: '4px' }}
-        >
-          Proceed to Checkout
-        </Link>
       </div>
     </div>
   );

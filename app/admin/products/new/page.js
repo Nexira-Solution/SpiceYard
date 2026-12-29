@@ -2,8 +2,13 @@ import ProductForm from '@/components/admin/ProductForm';
 
 export default function NewProductPage() {
   return (
-    <div>
-      <h1 className="font-display text-2xl font-bold text-brand-magenta mb-5">Add New Product</h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl sm:text-[28px] font-bold text-[#2B1B15]">Add New Spice Product</h1>
+        <p className="text-sm text-[#806B5E]">
+          Create and manage spice products, pack sizes, pricing, stock and product information.
+        </p>
+      </div>
       <ProductForm />
     </div>
   );

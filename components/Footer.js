@@ -1,108 +1,251 @@
-import { MapPin } from 'lucide-react';
-import { Fraunces, Inter } from 'next/font/google';
+import Link from 'next/link';
+import Image from 'next/image';
+import { Phone, Mail, MapPin, MessageCircle, Instagram } from 'lucide-react';
 import { dbConnect } from '@/lib/mongodb';
 import Category from '@/models/Category';
-import FooterLinks from './FooterLinks';
+import Settings from '@/models/Settings';
 
-const display = Fraunces({ subsets: ['latin'], weight: ['400'], variable: '--font-display' });
-const body = Inter({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-body' });
+async function getFooterData() {
+  try {
+    await dbConnect();
+    const [categories, settings] = await Promise.all([
+      Category.find({ isActive: true, parent: null }).sort({ sortOrder: 1 }).select('name slug').limit(6).lean(),
+      Settings.findOne({ key: 'global' }).lean(),
+    ]);
+    return {
+      categories: JSON.parse(JSON.stringify(categories)),
+      settings: settings ? JSON.parse(JSON.stringify(settings)) : null,
+    };
+  } catch {
+    return { categories: [], settings: null };
+  }
+}
 
-// Business details
-const STORE_NAME = 'Mithraa Enterprises';
-const BRAND_NAME = 'Gifts & Crafts';
-const PHONES = ['7708213567'];
-const EMAIL = 'mithraashopping@gmail.com';
-const DEFAULT_WHATSAPP = '917708213567';
-
-// Social links. Only plain data here: the icons are mapped by `key` inside FooterLinks
-// (icon components can't be passed from a server component to a client component).
-const SOCIALS = [
-  { key: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/mithraa_enterprises' },
-];
-
-// Theme: rose pink / champagne gold.
-// Keep BG in sync with CouponMarquee and Navbar. Keep the rest in sync with FooterLinks.
-const BG = '#702D24';
-const ACCENT = '#F5E6A8';
-const TEXT = '#FDF2F5';
-const TEXT_SOFT = 'rgba(253,242,245,0.8)';
-const LINE = 'rgba(253,242,245,0.2)';
-
-async function getCategories() {
-  await dbConnect();
-  const categories = await Category.find({}).select('name slug').lean();
-  return JSON.parse(JSON.stringify(categories));
+function FooterLink({ href, children, className }) {
+  const isExternal = /^https?:\/\//i.test(href);
+  if (isExternal) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className={className}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
 }
 
 export default async function Footer() {
-  const whatsapp = process.env.NEXT_PUBLIC_WHATSAPP || DEFAULT_WHATSAPP;
-  const categories = await getCategories();
+  const { categories, settings } = await getFooterData();
+  if (!settings) return null;
 
-  const quickLinks = [
-    { label: 'Home', href: '/' },
-    { label: 'Shop', href: '/products' },
-    { label: 'Wishlist', href: '/wishlist' },
-    // { label: 'Contact', href: '/contact' },
-  ];
+  const storeName = settings.storeName || '';
+  const tagline = settings.tagline || '';
+  const rawLogo = settings.logo || '/logo.png?v=spiceyard';
+  const logoSrc = rawLogo === '/logo.png' ? '/logo.png?v=spiceyard' : rawLogo;
+  const phone = settings.phone || '';
+  const phone2 = settings.phone2 || '';
+  const email = settings.email || '';
+  const whatsapp = String(settings.whatsapp || '').replace(/\D/g, '');
+  const instagram = settings.instagram || '';
+  const address = settings.address || '';
+
+  const footer = settings.footer || {};
+  const description = footer.description || '';
+  const aboutTitle = footer.aboutTitle || '';
+  const aboutLinks = Array.isArray(footer.aboutLinks) ? footer.aboutLinks.filter((l) => l?.label && l?.href) : [];
+  const shopTitle = footer.shopTitle || '';
+  const supportTitle = footer.supportTitle || '';
+  const supportLinks = Array.isArray(footer.supportLinks) ? footer.supportLinks.filter((l) => l?.label && l?.href) : [];
+  const contactTitle = footer.contactTitle || '';
 
   return (
-    <footer className={`${body.className} relative`} style={{ background: BG }}>
-      <div className="max-w-7xl mx-auto px-4 py-14 grid grid-cols-1 sm:grid-cols-12 gap-10 sm:gap-8">
+    <footer className="bg-[#452A20] text-[#F6EFE6]">
+      <div className="sy-container py-14 sm:py-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-6">
+          {/* Brand */}
+          <div className="lg:col-span-3 space-y-4">
+            <Link href="/" className="inline-flex items-center bg-[#F6EFE6] rounded-[12px] px-3 py-2">
+              <div className="relative h-12 w-32">
+                <Image
+                  src={logoSrc}
+                  alt={storeName || 'Logo'}
+                  fill
+                  sizes="128px"
+                  className="object-contain"
+                />
+              </div>
+            </Link>
 
-        {/* Brand column */}
-        <div className="sm:col-span-4">
-          <h3 className={`${display.className} text-2xl leading-tight`} style={{ color: TEXT, fontWeight: 400 }}>
-            {STORE_NAME}
-          </h3>
-          <p className="text-[11px] font-normal tracking-wide mb-4" style={{ color: ACCENT }}>
-            {BRAND_NAME}
-          </p>
+            {tagline && (
+              <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#D8B28C]">
+                {tagline}
+              </p>
+            )}
 
-          <p className="flex items-start gap-1.5 text-xs leading-relaxed" style={{ color: TEXT_SOFT }}>
-            <MapPin size={13} className="shrink-0 mt-0.5" style={{ color: ACCENT }} />
-            <span>
-              1/115, East Street, Veeramanickam,<br />
-              Tiruchendur, Tuticorin
-            </span>
-          </p>
+            {description && (
+              <p className="text-sm text-[#F6EFE6]/75 leading-relaxed max-w-xs">
+                {description}
+              </p>
+            )}
+          </div>
 
-          <p className="inline-flex items-center gap-1.5 mt-4 text-[11px] font-normal tracking-wide" style={{ color: TEXT_SOFT }}>
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: ACCENT }} />
-            Online sales only
-          </p>
+          {/* About Links */}
+          {(aboutTitle || aboutLinks.length > 0) && (
+            <div className="lg:col-span-2">
+              {aboutTitle && (
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#D8B28C] mb-4">
+                  {aboutTitle}
+                </h3>
+              )}
+              {aboutLinks.length > 0 && (
+                <ul className="space-y-2.5 text-sm text-[#F6EFE6]/80">
+                  {aboutLinks.map((link, idx) => (
+                    <li key={`${link.href}-${idx}`}>
+                      <FooterLink href={link.href} className="hover:text-white transition-colors">
+                        {link.label}
+                      </FooterLink>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* Shop Categories */}
+          <div className="lg:col-span-2">
+            {shopTitle && (
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#D8B28C] mb-4">
+                {shopTitle}
+              </h3>
+            )}
+            <ul className="space-y-2.5 text-sm text-[#F6EFE6]/80">
+              <li>
+                <Link href="/products" className="hover:text-white transition-colors">
+                  All Products
+                </Link>
+              </li>
+              {categories.map((c) => (
+                <li key={c._id}>
+                  <Link href={`/category/${c.slug}`} className="hover:text-white transition-colors">
+                    {c.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Customer Support Links */}
+          {(supportTitle || supportLinks.length > 0) && (
+            <div className="lg:col-span-2">
+              {supportTitle && (
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#D8B28C] mb-4">
+                  {supportTitle}
+                </h3>
+              )}
+              {supportLinks.length > 0 && (
+                <ul className="space-y-2.5 text-sm text-[#F6EFE6]/80">
+                  {supportLinks.map((link, idx) => (
+                    <li key={`${link.href}-${idx}`}>
+                      <FooterLink href={link.href} className="hover:text-white transition-colors">
+                        {link.label}
+                      </FooterLink>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* Get In Touch */}
+          <div className="lg:col-span-3 min-w-0">
+            {contactTitle && (
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#D8B28C] mb-4">
+                {contactTitle}
+              </h3>
+            )}
+            <ul className="space-y-3 text-sm text-[#F6EFE6]/80">
+              {phone && (
+                <li>
+                  <a href={`tel:${phone}`} className="flex items-start gap-2 hover:text-white transition-colors">
+                    <Phone size={15} className="text-[#D8B28C] shrink-0 mt-0.5" />
+                    <span>{phone}</span>
+                  </a>
+                </li>
+              )}
+              {phone2 && (
+                <li>
+                  <a href={`tel:${phone2}`} className="flex items-start gap-2 hover:text-white transition-colors">
+                    <Phone size={15} className="text-[#D8B28C] shrink-0 mt-0.5" />
+                    <span>{phone2}</span>
+                  </a>
+                </li>
+              )}
+              {email && (
+                <li>
+                  <a
+                    href={`mailto:${email}`}
+                    className="flex items-start gap-2 hover:text-white transition-colors min-w-0"
+                  >
+                    <Mail size={15} className="text-[#D8B28C] shrink-0 mt-0.5" />
+                    <span className="lg:whitespace-nowrap break-words min-w-0">{email}</span>
+                  </a>
+                </li>
+              )}
+              {whatsapp && (
+                <li>
+                  <a
+                    href={`https://wa.me/${whatsapp}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 hover:text-white transition-colors"
+                  >
+                    <MessageCircle size={15} className="text-[#D8B28C] shrink-0" />
+                    <span>WhatsApp</span>
+                  </a>
+                </li>
+              )}
+              {instagram && (
+                <li>
+                  <a
+                    href={instagram.startsWith('http') ? instagram : `https://instagram.com/${instagram.replace('@', '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 hover:text-white transition-colors"
+                  >
+                    <Instagram size={15} className="text-[#D8B28C] shrink-0" />
+                    <span>Instagram</span>
+                  </a>
+                </li>
+              )}
+              {address && (
+                <li className="flex items-start gap-2 text-xs text-[#F6EFE6]/70 pt-1">
+                  <MapPin size={14} className="text-[#D8B28C] shrink-0 mt-0.5" />
+                  <span>{address}</span>
+                </li>
+              )}
+            </ul>
+          </div>
         </div>
-
-        {/* Shop / Quick Links / Connect: accordion on mobile, columns on desktop */}
-        <FooterLinks
-          // categories={categories}
-          quickLinks={quickLinks}
-          whatsapp={whatsapp}
-          socials={SOCIALS}
-          phones={PHONES}
-          email={EMAIL}
-        />
       </div>
 
       {/* Bottom bar */}
-      <div style={{ borderTop: `1px solid ${LINE}` }}>
-        {/* Extra bottom padding on phones keeps the text clear of the floating WhatsApp button */}
-        <div className="max-w-7xl mx-auto px-4 pt-5 pb-24 sm:py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <p className="text-[11px]" style={{ color: TEXT_SOFT }}>
-            © {new Date().getFullYear()} {STORE_NAME}. All rights reserved.
-          </p>
-
-          <a
-            href="https://www.nexirasolution.in"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-1.5 text-[11px] transition-opacity hover:opacity-75"
-            style={{ color: TEXT_SOFT }}
-          >
-            Designed and developed by
-            <span className="font-medium text-[11px] tracking-wide" style={{ color: ACCENT }}>
+      <div className="border-t border-[#D8B28C]/20">
+        <div className="sy-container py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#F6EFE6]/70">
+          <p>© {new Date().getFullYear()} {storeName}. All rights reserved.</p>
+          <p>
+            Crafted &amp; Designed by{' '}
+            <a
+              href="https://www.nexirasolution.in"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[#D8B28C] hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
               Nexira Solution
-            </span>
-          </a>
+            </a>
+          </p>
         </div>
       </div>
     </footer>

@@ -98,6 +98,7 @@ const OrderSchema = new mongoose.Schema(
     // this is what makes the webhook/client-path race safe.
     razorpayOrderId: { type: String, unique: true, sparse: true },
     razorpayPaymentId: String,
+    clientRequestId: { type: String, unique: true, sparse: true },
     status: {
       type: String,
       enum: ['placed', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'returned'],

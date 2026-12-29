@@ -249,7 +249,9 @@ export async function POST(req) {
       continue;
     }
 
-    const variant = product.variants.find((v) => String(v._id) === String(item.variantId));
+    const variant = item.variantId
+      ? product.variants.find((v) => v._id != null && String(v._id) === String(item.variantId))
+      : null;
     if (!variant) {
       issues.push(makeIssue(item, 'unavailable'));
       continue;

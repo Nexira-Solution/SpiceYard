@@ -39,8 +39,21 @@ export const POST = requireAdmin(async (req) => {
     if (!Array.isArray(body.packOptions) || body.packOptions.length === 0) {
       return NextResponse.json({ error: 'Add at least one pack size option' }, { status: 400 });
     }
-  } else if (!body.comboPrice) {
-    return NextResponse.json({ error: 'Combo price is required' }, { status: 400 });
+  } else if (body.type === 'spice-pack') {
+    if (!body.baseProduct) {
+      return NextResponse.json({ error: 'Please select a base spice product' }, { status: 400 });
+    }
+    if (!body.packSize?.trim()) {
+      return NextResponse.json({ error: 'Please select a pack size' }, { status: 400 });
+    }
+    if (!(Number(body.bundleQty) >= 1)) {
+      return NextResponse.json({ error: 'Number of packs must be at least 1' }, { status: 400 });
+    }
+    if (!(Number(body.comboPrice) > 0)) {
+      return NextResponse.json({ error: 'Bundle price must be greater than 0' }, { status: 400 });
+    }
+  } else if (!(Number(body.comboPrice) > 0)) {
+    return NextResponse.json({ error: 'Combo price is required and must be greater than 0' }, { status: 400 });
   }
 
   try {

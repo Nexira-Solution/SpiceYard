@@ -2,418 +2,645 @@
 
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, X, Upload, Loader2, Pencil } from 'lucide-react';
-import ColorPackFields from '@/components/admin/ColorPackFields';
+import {
+  Plus, Trash2, X, Upload, Loader2, Pencil, Search, Package,
+} from 'lucide-react';
+import { uploadFile } from '@/lib/uploadFile';
 import { INDIAN_STATES } from '@/lib/indianStates';
+import { formatINR } from '@/lib/utils';
+
+const inputCls =
+  'w-full h-[42px] px-3 rounded-[9px] bg-white border border-[#E8D8C8] focus:border-[#A66A3F] outline-none text-sm text-[#2B1B15] placeholder:text-[#806B5E]/70';
+const labelCls = 'block text-[12.5px] font-medium text-[#2B1B15] mb-1';
+const cardCls = 'bg-white border border-[#E8D8C8] rounded-[14px] p-5 shadow-[0_6px_20px_-14px_rgba(91,58,45,0.18)]';
 
 const emptyForm = {
-  type: 'multi-product',
-  name: '', images: [], description: '',
-  comboPrice: '', originalPrice: '', piecesPerCombo: '', productIds: [],
-  weight: '',       // grams — total weight of ONE multi-product combo
-  pieceWeight: '',  // grams — weight of ONE piece in a color pack
-  freeShipping: false,      // free shipping in every state
-  freeShippingStates: [],   // free shipping only to these states
-  baseProduct: '', colors: [], packOptions: [], sizeChart: [],
+  type: 'multi-product', // 'multi-product' | 'spice-pack'
+  name: '',
+  images: [],
+  description: '',
+  comboPrice: '',
+  originalPrice: '',
+  weight: '',
+  // multi-product selections: [{ productId, size, qty }]
+  selectedProducts: [],
+  // spice-pack selections
+  baseProduct: '',
+  packSize: '',
+  bundleQty: 2,
+  stock: '',
+  freeShipping: false,
+  freeShippingStates: [],
+  isActive: true,
 };
+
+function getPackOptions(product) {
+  const sizes = (product?.variants || []).flatMap((v) =>
+    (v.sizes || []).map((s) => ({
+      size: s.size,
+      price: Number(s.price) > 0 ? Number(s.price) : Number(v.price) || 0,
+      variantId: v._id,
+    }))
+  );
+  return sizes;
+}
 
 export default function AdminCombosPage() {
   const [combos, setCombos] = useState([]);
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(emptyForm);
   const [showForm, setShowForm] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [saving, setSaving] = useState(false);
   const fileRef = useRef();
 
   async function load() {
-    const [r1, r2] = await Promise.all([fetch('/api/combos?all=true'), fetch('/api/products?limit=200')]);
-    setCombos((await r1.json()).combos || []);
-    setProducts((await r2.json()).products || []);
+    setLoading(true);
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch('/api/combos?all=true', { cache: 'no-store' }),
+        fetch('/api/admin/products', { cache: 'no-store' }),
+      ]);
+      const d1 = await r1.json();
+      const d2 = await r2.json();
+      setCombos(d1.combos || []);
+      setProducts(d2.products || []);
+    } catch {
+      toast.error('Failed to load combos');
+    } finally {
+      setLoading(false);
+    }
   }
+
   useEffect(() => { load(); }, []);
 
-  // Sum of the manual weights of the products ticked for this combo (helper for the admin)
-  const selectedWeightSum = form.productIds.reduce(
-    (sum, id) => sum + (Number(products.find((p) => p._id === id)?.weight) || 0),
-    0
-  );
-
-  function toggleProduct(id) {
-    setForm((f) => ({
-      ...f,
-      productIds: f.productIds.includes(id) ? f.productIds.filter((p) => p !== id) : [...f.productIds, id],
-    }));
-  }
-
-  function toggleFreeState(state) {
-    setForm((f) => ({
-      ...f,
-      freeShippingStates: f.freeShippingStates.includes(state)
-        ? f.freeShippingStates.filter((s) => s !== state)
-        : [...f.freeShippingStates, state],
-    }));
-  }
-
-  function closeForm() {
-    setShowForm(false);
-    setForm(emptyForm);
+  function openCreate() {
     setEditingId(null);
-  }
-
-  function openCreateForm() {
     setForm(emptyForm);
-    setEditingId(null);
+    setProductSearch('');
     setShowForm(true);
   }
 
-  function openEditForm(combo) {
+  function openEdit(c) {
+    if (c.type === 'color-pack') {
+      toast('Legacy colour-pack combo preserved. Edit price/status carefully.');
+    }
+    setEditingId(c._id);
     setForm({
-      type: combo.type || 'multi-product',
-      name: combo.name || '',
-      images: combo.images?.length ? combo.images : (combo.image ? [combo.image] : []),
-      description: combo.description || '',
-      comboPrice: combo.comboPrice ?? '',
-      originalPrice: combo.originalPrice ?? '',
-      piecesPerCombo: combo.piecesPerCombo || '',
-      productIds: (combo.products || []).map((p) => (typeof p.product === 'object' ? p.product?._id : p.product) || p._id || p),
-      weight: combo.weight > 0 ? combo.weight : '',
-      pieceWeight: combo.pieceWeight > 0 ? combo.pieceWeight : '',
-      freeShipping: combo.freeShipping === true,
-      freeShippingStates: combo.freeShippingStates || [],
-      baseProduct: (typeof combo.baseProduct === 'object' ? combo.baseProduct?._id : combo.baseProduct) || '',
-      colors: combo.colors || [],
-      packOptions: combo.packOptions || [],
-      sizeChart: combo.sizeChart || [],
+      type: c.type === 'spice-pack' ? 'spice-pack' : 'multi-product',
+      name: c.name || '',
+      images: Array.isArray(c.images) ? c.images : [],
+      description: c.description || '',
+      comboPrice: c.comboPrice ?? '',
+      originalPrice: c.originalPrice ?? '',
+      weight: c.weight > 0 ? c.weight : '',
+      selectedProducts: (c.products || []).map((item) => ({
+        productId: typeof item.product === 'object' ? item.product?._id : item.product,
+        variantId: item.variantId || '',
+        size: item.size || '',
+        qty: item.qty || 1,
+      })),
+      baseProduct: (typeof c.baseProduct === 'object' ? c.baseProduct?._id : c.baseProduct) || '',
+      packSize: c.packSize || '',
+      bundleQty: c.bundleQty || 2,
+      stock: c.stock ?? '',
+      freeShipping: c.freeShipping === true,
+      freeShippingStates: c.freeShippingStates || [],
+      isActive: c.isActive !== false,
     });
-    setEditingId(combo._id);
     setShowForm(true);
   }
 
-  async function handleFilesChange(e) {
+  async function handleFiles(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     setUploading(true);
     try {
-      const uploaded = [];
-      for (const file of files) {
-        const fd = new FormData();
-        fd.append('file', file);
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-        uploaded.push(data.url);
-      }
-      setForm((f) => ({ ...f, images: [...f.images, ...uploaded] }));
-      toast.success(uploaded.length > 1 ? `${uploaded.length} images uploaded` : 'Image uploaded');
+      const urls = [];
+      for (const f of files) urls.push(await uploadFile(f, 'combos'));
+      setForm((prev) => ({ ...prev, images: [...prev.images, ...urls] }));
+      toast.success('Bundle image uploaded');
     } catch (err) {
-      toast.error(err.message);
+      toast.error(err.message || 'Upload failed');
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = '';
+      e.target.value = '';
     }
   }
 
-  function removeImage(idx) {
-    setForm((f) => ({ ...f, images: f.images.filter((_, i) => i !== idx) }));
+  function toggleProductInBundle(p) {
+    setForm((f) => {
+      const exists = f.selectedProducts.some((x) => x.productId === p._id);
+      if (exists) {
+        return { ...f, selectedProducts: f.selectedProducts.filter((x) => x.productId !== p._id) };
+      }
+      const packs = getPackOptions(p);
+      return {
+        ...f,
+        selectedProducts: [
+          ...f.selectedProducts,
+          { productId: p._id, variantId: packs[0]?.variantId || '', size: packs[0]?.size || '', qty: 1 },
+        ],
+      };
+    });
   }
+
+  function updateBundleItem(productId, key, val) {
+    setForm((f) => ({
+      ...f,
+      selectedProducts: f.selectedProducts.map((x) =>
+        x.productId === productId ? { ...x, [key]: val } : x
+      ),
+    }));
+  }
+
+  function toggleFreeState(st) {
+    setForm((f) => ({
+      ...f,
+      freeShippingStates: f.freeShippingStates.includes(st)
+        ? f.freeShippingStates.filter((s) => s !== st)
+        : [...f.freeShippingStates, st],
+    }));
+  }
+
+  // Auto combined original price & weight
+  const autoMultiOriginal = form.selectedProducts.reduce((sum, item) => {
+    const p = products.find((x) => x._id === item.productId);
+    const pack = getPackOptions(p).find((pk) => pk.size === item.size);
+    return sum + (pack?.price || p?.basePrice || 0) * (Number(item.qty) || 1);
+  }, 0);
+
+  const autoMultiWeight = form.selectedProducts.reduce((sum, item) => {
+    const p = products.find((x) => x._id === item.productId);
+    return sum + (Number(p?.weight) || 0) * (Number(item.qty) || 1);
+  }, 0);
+
+  const baseProdObj = products.find((p) => p._id === form.baseProduct);
+  const basePackOptions = getPackOptions(baseProdObj);
+  const selectedBasePack = basePackOptions.find((pk) => pk.size === form.packSize);
+  const autoSpicePackOriginal = (selectedBasePack?.price || baseProdObj?.basePrice || 0) * (Number(form.bundleQty) || 1);
+  const autoSpicePackWeight = (Number(baseProdObj?.weight) || 0) * (Number(form.bundleQty) || 1);
 
   async function submit(e) {
     e.preventDefault();
-    const isColorPack = form.type === 'color-pack';
+    if (!form.name.trim()) { toast.error('Combo name is required'); return; }
+    if (!(Number(form.comboPrice) > 0)) { toast.error('Bundle price must be greater than 0'); return; }
 
-    // Shared by both combo types. "All states" wins over the per-state list.
     const shippingPayload = {
-      freeShipping: form.freeShipping === true,
+      freeShipping: !!form.freeShipping,
       freeShippingStates: form.freeShipping ? [] : form.freeShippingStates,
     };
 
-    const payload = isColorPack
-      ? {
-          type: 'color-pack',
-          name: form.name,
-          images: form.images,
-          description: form.description,
-          baseProduct: form.baseProduct,
-          colors: form.colors,
-          packOptions: form.packOptions,
-          sizeChart: form.sizeChart,
-          // grams per piece; blank = use the base product's weight
-          pieceWeight: Math.max(0, Number(form.pieceWeight) || 0),
-          ...shippingPayload,
-        }
-      : {
-          type: 'multi-product',
-          name: form.name,
-          images: form.images,
-          description: form.description,
-          comboPrice: Number(form.comboPrice),
-          originalPrice: Number(form.originalPrice) || 0,
-          piecesPerCombo: Number(form.piecesPerCombo) || form.productIds.length,
-          products: form.productIds.map((id) => ({ product: id })),
-          sizeChart: form.sizeChart,
-          // grams for ONE combo; blank = sum of the products' own weights
-          weight: Math.max(0, Number(form.weight) || 0),
-          ...shippingPayload,
-        };
-
-    const isEditing = Boolean(editingId);
-    const url = isEditing ? `/api/combos/${editingId}` : '/api/combos';
-    const method = isEditing ? 'PUT' : 'POST';
-
-    const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    const data = await res.json();
-    if (res.ok) {
-      toast.success(isEditing ? 'Combo updated' : 'Combo created');
-      closeForm();
-      load();
+    let payload;
+    if (form.type === 'spice-pack') {
+      if (!form.baseProduct) { toast.error('Select a base spice product'); return; }
+      if (!form.packSize) { toast.error('Select a pack size'); return; }
+      payload = {
+        type: 'spice-pack',
+        name: form.name.trim(),
+        images: form.images,
+        description: form.description,
+        baseProduct: form.baseProduct,
+        packSize: form.packSize,
+        bundleQty: Math.max(1, Number(form.bundleQty) || 1),
+        stock: form.stock === '' ? null : Math.max(0, Number(form.stock)),
+        originalPrice: Number(form.originalPrice) || autoSpicePackOriginal,
+        comboPrice: Number(form.comboPrice),
+        weight: Number(form.weight) || autoSpicePackWeight,
+        piecesPerCombo: Math.max(1, Number(form.bundleQty) || 1),
+        isActive: !!form.isActive,
+        ...shippingPayload,
+      };
     } else {
-      toast.error(data.error || 'Failed');
+      if (!form.selectedProducts.length) { toast.error('Select at least one spice product'); return; }
+      payload = {
+        type: 'multi-product',
+        name: form.name.trim(),
+        images: form.images,
+        description: form.description,
+        products: form.selectedProducts.map((x) => ({
+          product: x.productId,
+          variantId: x.variantId || undefined,
+          size: x.size || undefined,
+          qty: Math.max(1, Number(x.qty) || 1),
+        })),
+        originalPrice: Number(form.originalPrice) || autoMultiOriginal,
+        comboPrice: Number(form.comboPrice),
+        piecesPerCombo: form.selectedProducts.reduce((s, x) => s + (Number(x.qty) || 1), 0),
+        weight: Number(form.weight) || autoMultiWeight,
+        isActive: !!form.isActive,
+        ...shippingPayload,
+      };
+    }
+
+    setSaving(true);
+    try {
+      const url = editingId ? `/api/combos/${editingId}` : '/api/combos';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success(editingId ? 'Bundle updated' : 'Spice bundle created');
+        setShowForm(false);
+        setEditingId(null);
+        load();
+      } else {
+        toast.error(data.error || 'Failed to save bundle');
+      }
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setSaving(false);
     }
   }
 
   async function remove(id) {
-    if (!confirm('Delete this combo?')) return;
-    await fetch(`/api/combos/${id}`, { method: 'DELETE' });
-    load();
+    if (!confirm('Delete this combo offer?')) return;
+    const res = await fetch(`/api/combos/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast.success('Deleted');
+      load();
+    } else toast.error('Failed to delete');
   }
 
+  const filteredProducts = products.filter((p) =>
+    (p.name || '').toLowerCase().includes(productSearch.toLowerCase())
+  );
+
+  const liveOriginal = form.type === 'spice-pack'
+    ? (Number(form.originalPrice) || autoSpicePackOriginal)
+    : (Number(form.originalPrice) || autoMultiOriginal);
+  const liveSavings = liveOriginal > Number(form.comboPrice || 0)
+    ? liveOriginal - Number(form.comboPrice || 0)
+    : 0;
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-5">
-        <h1 className="font-display text-2xl font-bold text-brand-magenta">Combo Offers</h1>
-        <button onClick={openCreateForm} className="btn-primary flex items-center gap-1 text-sm">
-          <Plus size={16} /> Add Combo
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-bold text-[#2B1B15]">Spice Combos &amp; Bundles</h1>
+          <p className="text-sm text-[#806B5E]">
+            Create multi-spice kitchen combos and single-spice family multi-packs with automatic savings.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#5B3A2D] hover:bg-[#452A20] text-white text-sm font-bold"
+        >
+          <Plus size={16} /> Add Spice Combo
         </button>
       </div>
 
       {showForm && (
-        <form onSubmit={submit} className="card-soft p-5 mb-6 space-y-3">
-          <div className="flex justify-between">
-            <h2 className="font-semibold">{editingId ? 'Edit Combo' : 'New Combo'}</h2>
-            <button type="button" onClick={closeForm}><X size={18} /></button>
+        <form onSubmit={submit} className={`${cardCls} space-y-5 max-w-4xl`}>
+          <div className="flex items-center justify-between pb-3 border-b border-[#E8D8C8]">
+            <h2 className="text-[16px] font-bold text-[#5B3A2D]">
+              {editingId ? 'Edit Spice Combo' : 'New Spice Combo'}
+            </h2>
+            <button type="button" onClick={() => setShowForm(false)} className="text-[#806B5E]">
+              <X size={18} />
+            </button>
           </div>
 
-          {/* Type toggle */}
-          <div className="flex gap-2">
-            {['multi-product', 'color-pack'].map((t) => (
+          {/* Bundle Type Switch */}
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ['multi-product', 'Multi-Product Spice Bundle'],
+              ['spice-pack', 'Single Spice Multi-Pack'],
+            ].map(([val, label]) => (
               <button
-                key={t}
+                key={val}
                 type="button"
-                onClick={() => setForm((f) => ({ ...f, type: t }))}
-                className={`flex-1 text-sm py-2 rounded-lg border ${form.type === t ? 'bg-brand-magenta text-white border-brand-magenta' : 'border-neutral-200 text-neutral-500'}`}
+                onClick={() => setForm((f) => ({ ...f, type: val }))}
+                className={`py-2.5 px-4 rounded-[10px] text-sm font-bold border transition-colors ${
+                  form.type === val
+                    ? 'bg-[#5B3A2D] text-white border-[#5B3A2D]'
+                    : 'bg-[#F6EFE6] text-[#2B1B15] border-[#E8D8C8] hover:border-[#A66A3F]'
+                }`}
               >
-                {t === 'multi-product' ? 'Multi-Product Bundle' : 'Color Pack (single product)'}
+                {label}
               </button>
             ))}
           </div>
 
-          {/* Multi-image upload */}
+          {/* Images */}
           <div>
-            <p className="text-sm font-medium mb-1">Images</p>
-            <div className="flex flex-wrap gap-2">
-              {form.images.map((img, idx) => (
-                <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-neutral-200 group">
-                  <img src={img} alt={`combo-${idx}`} className="w-full h-full object-cover" />
+            <label className={labelCls}>Bundle Images</label>
+            <div className="flex flex-wrap gap-2.5">
+              {form.images.map((url, idx) => (
+                <div key={idx} className="relative w-20 h-20 rounded-[10px] overflow-hidden border border-[#E8D8C8] bg-[#F6EFE6]">
+                  <img src={url} alt="" className="w-full h-full object-contain p-1" />
                   <button
                     type="button"
-                    onClick={() => removeImage(idx)}
-                    className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5"
+                    onClick={() => setForm((f) => ({ ...f, images: f.images.filter((_, i) => i !== idx) }))}
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#B54735] text-white flex items-center justify-center"
                   >
-                    <X size={12} />
+                    <X size={11} />
                   </button>
-                  {idx === 0 && (
-                    <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[9px] text-center py-0.5">Cover</span>
-                  )}
                 </div>
               ))}
-              <div
-                onClick={() => !uploading && fileRef.current?.click()}
-                className="w-20 h-20 border-2 border-dashed rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-brand-magenta transition-colors relative shrink-0"
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="w-20 h-20 rounded-[10px] border-2 border-dashed border-[#D8B28C] bg-[#F6EFE6] flex flex-col items-center justify-center gap-0.5 text-[#5B3A2D]"
               >
-                {uploading
-                  ? <Loader2 size={18} className="animate-spin text-brand-magenta" />
-                  : <div className="flex flex-col items-center gap-0.5 text-brand-ink/40 text-[10px]"><Upload size={16} /><span>Add</span></div>
-                }
-              </div>
+                {uploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
+                <span className="text-[10px] font-bold">Upload</span>
+              </button>
             </div>
-            <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFilesChange} />
-            <p className="text-[10px] text-neutral-400 mt-1">First image is used as the cover. Drag-to-reorder isn't supported yet — remove and re-add to reorder.</p>
+            <input ref={fileRef} type="file" accept="image/webp,image/jpeg,image/png,image/avif" multiple className="hidden" onChange={handleFiles} />
           </div>
 
-          <input required placeholder="Combo name (e.g. Pocket Jeggings Combo)" className="w-full border rounded-lg px-3 py-2 text-sm" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <textarea placeholder="Description" className="w-full border rounded-lg px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelCls}>Combo Name *</label>
+              <input
+                required
+                className={inputCls}
+                placeholder={form.type === 'spice-pack' ? 'e.g. Turmeric Family Pack (3 × 250 g)' : 'e.g. Everyday Kitchen Spice Combo'}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Total Bundle Weight (g)</label>
+              <input
+                type="number"
+                min="0"
+                className={inputCls}
+                placeholder={`Auto: ${form.type === 'spice-pack' ? autoSpicePackWeight : autoMultiWeight} g`}
+                value={form.weight}
+                onChange={(e) => setForm({ ...form, weight: e.target.value })}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Description</label>
+              <textarea
+                rows={2}
+                className="w-full px-3 py-2 rounded-[9px] border border-[#E8D8C8] focus:border-[#A66A3F] outline-none text-sm"
+                placeholder="Describe what's inside this spice bundle and why customers love it."
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </div>
+          </div>
 
           {form.type === 'multi-product' ? (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <input required type="number" placeholder="Combo price ₹" className="border rounded-lg px-3 py-2 text-sm" value={form.comboPrice} onChange={(e) => setForm({ ...form, comboPrice: e.target.value })} />
-                <input type="number" placeholder="Original price ₹" className="border rounded-lg px-3 py-2 text-sm" value={form.originalPrice} onChange={(e) => setForm({ ...form, originalPrice: e.target.value })} />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <label className={labelCls}>Select Spices in This Bundle</label>
+                <div className="relative w-56">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#806B5E]" />
+                  <input
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Search spices…"
+                    className="w-full pl-8 pr-3 h-9 rounded-[8px] bg-[#F6EFE6] border border-[#E8D8C8] text-xs outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto border border-[#E8D8C8] rounded-[12px] p-2.5 space-y-2 bg-[#F6EFE6]/40">
+                {filteredProducts.map((p) => {
+                  const chosen = form.selectedProducts.find((x) => x.productId === p._id);
+                  const packs = getPackOptions(p);
+                  return (
+                    <div
+                      key={p._id}
+                      className={`flex flex-wrap items-center gap-3 p-2.5 rounded-[10px] border transition-colors ${
+                        chosen ? 'bg-white border-[#5B3A2D]' : 'bg-white/70 border-[#E8D8C8]'
+                      }`}
+                    >
+                      <label className="flex items-center gap-2 text-sm font-semibold text-[#2B1B15] flex-1 min-w-[160px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!chosen}
+                          onChange={() => toggleProductInBundle(p)}
+                          className="accent-[#5B3A2D] w-4 h-4"
+                        />
+                        {p.name}
+                      </label>
+
+                      {chosen && (
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={chosen.size}
+                            onChange={(e) => updateBundleItem(p._id, 'size', e.target.value)}
+                            className="h-8 px-2 rounded-[7px] border border-[#D8B28C] text-xs bg-[#F6EFE6]"
+                          >
+                            {packs.map((pk) => (
+                              <option key={pk.size} value={pk.size}>{pk.size} ({formatINR(pk.price)})</option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min="1"
+                            value={chosen.qty}
+                            onChange={(e) => updateBundleItem(p._id, 'qty', Number(e.target.value) || 1)}
+                            className="w-14 h-8 px-2 rounded-[7px] border border-[#D8B28C] text-xs text-center"
+                            title="Quantity"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-4 gap-3.5 bg-[#F6EFE6]/60 p-4 rounded-[12px] border border-[#E8D8C8]">
+              <div className="sm:col-span-2">
+                <label className={labelCls}>Base Spice Product *</label>
+                <select
+                  required
+                  className={inputCls}
+                  value={form.baseProduct}
+                  onChange={(e) => {
+                    const p = products.find((x) => x._id === e.target.value);
+                    const firstSize = getPackOptions(p)[0]?.size || '';
+                    setForm((f) => ({ ...f, baseProduct: e.target.value, packSize: firstSize }));
+                  }}
+                >
+                  <option value="">Select spice…</option>
+                  {products.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Pack Size *</label>
+                <select
+                  required
+                  className={inputCls}
+                  value={form.packSize}
+                  onChange={(e) => setForm((f) => ({ ...f, packSize: e.target.value }))}
+                >
+                  <option value="">Select…</option>
+                  {basePackOptions.map((pk) => (
+                    <option key={pk.size} value={pk.size}>{pk.size} ({formatINR(pk.price)})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Number of Packs *</label>
                 <input
                   type="number"
                   min="1"
-                  placeholder={`Pieces in combo (${form.productIds.length || 'auto'})`}
-                  className="border rounded-lg px-3 py-2 text-sm"
-                  value={form.piecesPerCombo}
-                  onChange={(e) => setForm({ ...form, piecesPerCombo: e.target.value })}
+                  className={inputCls}
+                  value={form.bundleQty}
+                  onChange={(e) => setForm((f) => ({ ...f, bundleQty: e.target.value }))}
                 />
+              </div>
+              <div>
+                <label className={labelCls}>Bundle Stock (optional)</label>
                 <input
                   type="number"
                   min="0"
-                  placeholder="Combo weight (g)"
-                  className="border rounded-lg px-3 py-2 text-sm"
-                  value={form.weight}
-                  onChange={(e) => setForm({ ...form, weight: e.target.value })}
+                  placeholder="Unlimited"
+                  className={inputCls}
+                  value={form.stock}
+                  onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
                 />
               </div>
-              <p className="text-[10px] text-neutral-400 -mt-1">
-                Pieces in combo = total items the customer receives in ONE combo. Combo weight = total weight of ONE combo in grams, used for shipping.
-                Leave weight blank to add up the selected products' own weights.
-              </p>
-              {selectedWeightSum > 0 && (
-                <p className="text-[11px] text-neutral-500 -mt-1">
-                  Selected products add up to <b>{selectedWeightSum} g</b>.{' '}
-                  <button
-                    type="button"
-                    className="underline text-brand-magenta"
-                    onClick={() => setForm((f) => ({ ...f, weight: String(selectedWeightSum) }))}
-                  >
-                    Use this weight
-                  </button>
-                </p>
-              )}
-              <p className="text-sm font-medium">Select products in this combo:</p>
-              <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-1">
-                {products.map((p) => (
-                  <label key={p._id} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={form.productIds.includes(p._id)} onChange={() => toggleProduct(p._id)} />
-                    {p.name}
-                    {p.weight > 0 && <span className="text-[10px] text-neutral-400">· {p.weight} g</span>}
+            </div>
+          )}
+
+          {/* Pricing Row */}
+          <div className="grid sm:grid-cols-3 gap-4 items-end">
+            <div>
+              <label className={labelCls}>Original Combined Price (₹)</label>
+              <input
+                type="number"
+                min="0"
+                className={inputCls}
+                placeholder={`Auto: ${liveOriginal}`}
+                value={form.originalPrice}
+                onChange={(e) => setForm({ ...form, originalPrice: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Combo Selling Price (₹) *</label>
+              <input
+                required
+                type="number"
+                min="1"
+                className={inputCls}
+                placeholder="e.g. 549"
+                value={form.comboPrice}
+                onChange={(e) => setForm({ ...form, comboPrice: e.target.value })}
+              />
+            </div>
+            <div className="h-[42px] px-4 rounded-[9px] bg-[#477A45]/10 border border-[#477A45]/25 flex items-center justify-between text-sm">
+              <span className="text-[#477A45] font-semibold">Savings</span>
+              <span className="font-bold text-[#477A45]">{formatINR(liveSavings)}</span>
+            </div>
+          </div>
+
+          {/* Shipping */}
+          <div className="border border-[#E8D8C8] rounded-[12px] p-4 space-y-2">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-[#2B1B15] cursor-pointer">
+              <input type="checkbox" checked={form.freeShipping} onChange={(e) => setForm({ ...form, freeShipping: e.target.checked })} className="accent-[#5B3A2D]" />
+              Free shipping in all states
+            </label>
+            {!form.freeShipping && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pt-2">
+                {INDIAN_STATES.map((s) => (
+                  <label key={s} className="flex items-center gap-1.5 text-xs text-[#2B1B15] cursor-pointer">
+                    <input type="checkbox" checked={form.freeShippingStates.includes(s)} onChange={() => toggleFreeState(s)} className="accent-[#5B3A2D]" />
+                    {s}
                   </label>
                 ))}
               </div>
-            </>
-          ) : (
-            <>
-              <ColorPackFields form={form} setForm={setForm} products={products} />
-              <div>
-                <label className="block text-sm font-medium mb-1">Weight per piece (grams)</label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="e.g. 250"
-                  className="w-full sm:w-60 border rounded-lg px-3 py-2 text-sm"
-                  value={form.pieceWeight}
-                  onChange={(e) => setForm({ ...form, pieceWeight: e.target.value })}
-                />
-                <p className="text-[10px] text-neutral-400 mt-1">
-                  Pack weight = pieces in the pack × this value (e.g. Pack of 10 × 250 g = 2500 g).
-                  Leave blank to use the base product's own weight.
-                </p>
-              </div>
-            </>
-          )}
-
-          {/* Free shipping (both combo types) */}
-          <div className="border rounded-lg p-3 space-y-2">
-            <p className="text-sm font-medium">Shipping</p>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={form.freeShipping}
-                onChange={(e) => setForm({ ...form, freeShipping: e.target.checked })}
-              />
-              Free shipping in all states
-            </label>
-
-            {!form.freeShipping && (
-              <>
-                <p className="text-xs text-neutral-500">
-                  Or make shipping free only for selected states
-                  {form.freeShippingStates.length > 0 && ` (${form.freeShippingStates.length} selected)`}:
-                </p>
-                <div className="max-h-40 overflow-y-auto border rounded-lg p-2 grid grid-cols-2 sm:grid-cols-3 gap-1">
-                  {INDIAN_STATES.map((s) => (
-                    <label key={s} className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={form.freeShippingStates.includes(s)}
-                        onChange={() => toggleFreeState(s)}
-                      />
-                      {s}
-                    </label>
-                  ))}
-                </div>
-                {form.freeShippingStates.length > 0 && (
-                  <button
-                    type="button"
-                    className="text-xs underline text-brand-magenta"
-                    onClick={() => setForm({ ...form, freeShippingStates: [] })}
-                  >
-                    Clear states
-                  </button>
-                )}
-              </>
             )}
-            <p className="text-[10px] text-neutral-400">
-              Free-shipping combos are left out of the shipping weight. If every item in the cart is free for the
-              customer's state, shipping is ₹0.
-            </p>
           </div>
 
-          <button className="btn-primary text-sm" disabled={uploading}>
-            {uploading ? 'Uploading…' : editingId ? 'Save Changes' : 'Create'}
-          </button>
+          <div className="flex items-center justify-between pt-2 border-t border-[#E8D8C8]">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-[#2B1B15] cursor-pointer">
+              <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="accent-[#5B3A2D]" />
+              Active (visible on storefront)
+            </label>
+            <div className="flex gap-2.5">
+              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2.5 rounded-[9px] bg-white border border-[#E8D8C8] text-sm font-semibold">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving || uploading} className="px-6 py-2.5 rounded-[9px] bg-[#5B3A2D] hover:bg-[#452A20] text-white text-sm font-bold disabled:opacity-50">
+                {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Bundle'}
+              </button>
+            </div>
+          </div>
         </form>
       )}
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {combos.map((c) => {
-          const priceLabel = c.type === 'color-pack'
-            ? (c.packOptions?.length ? `From ₹${Math.min(...c.packOptions.map((p) => p.price))}` : '—')
-            : `₹${c.comboPrice}`;
-          const cover = c.images?.[0] || c.image;
-          const pieceLabel = c.type === 'color-pack'
-            ? null
-            : `${c.piecesPerCombo || c.products?.length || 1} pcs`;
-          const weightLabel = c.type === 'color-pack'
-            ? (c.pieceWeight > 0 ? `${c.pieceWeight} g/pc` : null)
-            : (c.weight > 0 ? `${c.weight} g` : null);
-          return (
-            <div key={c._id} className="card-soft overflow-hidden">
-              <div className="h-32 bg-brand-cream">{cover && <img src={cover} alt={c.name} className="w-full h-full object-cover" />}</div>
-              <div className="p-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <p className="font-medium text-sm">{c.name}</p>
-                  {c.type === 'color-pack' && (
-                    <span className="text-[10px] bg-pink-50 text-pink-600 px-1.5 py-0.5 rounded-full">Color Pack</span>
-                  )}
-                  {pieceLabel && (
-                    <span className="text-[10px] bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded-full">{pieceLabel}</span>
-                  )}
-                  {weightLabel && (
-                    <span className="text-[10px] bg-neutral-100 text-neutral-600 px-1.5 py-0.5 rounded-full">{weightLabel}</span>
-                  )}
-                  {(c.freeShipping || c.freeShippingStates?.length > 0) && (
-                    <span className="text-[10px] bg-green-50 text-green-700 px-1.5 py-0.5 rounded-full">
-                      {c.freeShipping ? 'Free ship' : `Free ship: ${c.freeShippingStates.length} state(s)`}
+      {/* Combo List */}
+      {loading ? (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => <div key={i} className="h-56 rounded-[14px] sy-skeleton" />)}
+        </div>
+      ) : combos.length === 0 ? (
+        <div className={`${cardCls} p-12 text-center`}>
+          <Package size={28} className="mx-auto text-[#D8B28C] mb-2" />
+          <p className="font-bold text-[#2B1B15]">No spice combos yet</p>
+          <p className="text-xs text-[#806B5E] mt-1">Create your first kitchen spice bundle or family multi-pack.</p>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {combos.map((c) => {
+            const cover = c.images?.[0] || c.image || '/images/products/turmeric-powder.jpg';
+            const savings = c.originalPrice > c.comboPrice ? c.originalPrice - c.comboPrice : 0;
+            const typeLabel =
+              c.type === 'spice-pack'
+                ? 'Multi-Pack'
+                : c.type === 'color-pack'
+                  ? 'Legacy Pack'
+                  : 'Spice Bundle';
+
+            return (
+              <div key={c._id} className="bg-white border border-[#E8D8C8] rounded-[16px] overflow-hidden flex flex-col">
+                <div className="relative h-40 bg-[#F6EFE6]">
+                  <img src={cover} alt={c.name} className="w-full h-full object-contain p-2" />
+                  <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#5B3A2D] text-white text-[10px] font-bold">
+                    {typeLabel}
+                  </span>
+                  {savings > 0 && (
+                    <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-[#477A45] text-white text-[10px] font-bold">
+                      Save {formatINR(savings)}
                     </span>
                   )}
                 </div>
-                <p className="text-brand-magenta font-semibold text-sm">{priceLabel}</p>
-                <div className="flex items-center gap-3 mt-2">
-                  <button onClick={() => openEditForm(c)} className="text-brand-ink/60 hover:text-brand-magenta" title="Edit">
-                    <Pencil size={16} />
-                  </button>
-                  <button onClick={() => remove(c._id)} className="text-brand-magenta" title="Delete">
-                    <Trash2 size={16} />
-                  </button>
+                <div className="p-4 flex-1 flex flex-col">
+                  <h3 className="font-bold text-[#2B1B15] text-[15px]">{c.name}</h3>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    <span className="text-lg font-extrabold text-[#5B3A2D]">{formatINR(c.comboPrice)}</span>
+                    {c.originalPrice > c.comboPrice && (
+                      <span className="text-xs text-[#806B5E] line-through">{formatINR(c.originalPrice)}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between mt-auto pt-3 border-t border-[#E8D8C8]/70">
+                    <span className={`text-[11px] font-bold ${c.isActive !== false ? 'text-[#477A45]' : 'text-[#806B5E]'}`}>
+                      {c.isActive !== false ? 'Active' : 'Hidden'}
+                    </span>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => openEdit(c)} className="p-1.5 text-[#5B3A2D] hover:bg-[#F6EFE6] rounded-[8px]">
+                        <Pencil size={15} />
+                      </button>
+                      <button type="button" onClick={() => remove(c._id)} className="p-1.5 text-[#B54735] hover:bg-[#B54735]/10 rounded-[8px]">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

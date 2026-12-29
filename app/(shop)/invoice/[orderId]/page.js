@@ -37,7 +37,7 @@ export default async function InvoicePage({ params }) {
     );
   }
 
-  const storeName = settings?.storeName || 'Mithraa Enterprises';
+  const storeName = settings?.storeName || 'Spiceyard';
 
   return (
     <div className="py-8 sm:py-12 px-4 print:p-0" style={{ background: PAPER }}>
@@ -47,10 +47,11 @@ export default async function InvoicePage({ params }) {
       >
         <div className="flex justify-between items-start pb-5 mb-6" style={{ borderBottom: `1px solid ${LINE}` }}>
           <div>
-            <h1 className="text-[22px]" style={{ fontFamily: FONT_SERIF, color: MAROON }}>
+            <img src="/logo.png?v=spiceyard" alt={storeName} className="h-12 w-auto object-contain mb-2" />
+            <h1 className="text-[20px] font-bold" style={{ color: MAROON }}>
               {storeName}
             </h1>
-            <p className="text-sm mt-1" style={{ color: INK_SOFT }}>{settings?.address || 'Tamil Nadu'}</p>
+            <p className="text-sm mt-1" style={{ color: INK_SOFT }}>{settings?.address || '25 3rd cross street extension Vijaynagar velachery chennai 42'}</p>
             {settings?.whatsapp && (
               <p className="text-sm" style={{ color: INK_SOFT }}>WhatsApp: +{settings.whatsapp}</p>
             )}

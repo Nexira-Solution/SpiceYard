@@ -1,69 +1,97 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: [
-    './app/**/*.{js,jsx}',
-    './components/**/*.{js,jsx}'
+    './app/**/*.{js,jsx,ts,tsx}',
+    './components/**/*.{js,jsx,ts,tsx}',
   ],
   theme: {
     extend: {
       animation: {
-        marquee: 'marquee 22s linear infinite',
+        marquee: 'marquee 28s linear infinite',
       },
       keyframes: {
         marquee: {
-          '0%':   { transform: 'translateX(0%)' },
+          '0%': { transform: 'translateX(0%)' },
           '100%': { transform: 'translateX(-50%)' },
         },
       },
       colors: {
+        sy: {
+          primary: '#5B3A2D',
+          'primary-hover': '#452A20',
+          secondary: '#A66A3F',
+          accent: '#D8B28C',
+          bg: '#F6EFE6',
+          surface: '#FFFFFF',
+          warm: '#F0E2D2',
+          ink: '#2B1B15',
+          muted: '#705B4F',
+          border: '#E8D8C8',
+          success: '#477A45',
+          warning: '#D99A32',
+          danger: '#B54735',
+        },
         brand: {
-          // ── New palette (use these going forward) ──
-          rosepink: '#D96B91',     // Rose Pink: primary (buttons, prices, links)
-          blush: '#F8DDE6',        // Blush Pink: secondary (soft fills, placeholders)
-          softpink: '#FDF2F5',     // Soft Pink: page background
-          champagne: '#D4AF37',    // Champagne Gold: accent (badges, rings, stars)
-          maroon: '#702D24',       // Deep Maroon: headings
-          brown: '#4A211B',        // Dark Brown: text
-          white: '#FFFFFF',        // Pure White: cards
-          lightgold: '#F5E6A8',    // Light Gold: highlights
-          dustypink: '#C77A91',    // Dusty Pink: hover
-          rosegold: '#B76E79',     // Rose Gold: borders
-          brownsoft: '#8A5F58',    // muted brown: secondary text (derived)
+          // SpiceYard semantic palette (kept compatible with existing classes)
+          primary: '#5B3A2D',
+          primarydark: '#452A20',
+          secondary: '#A66A3F',
+          accent: '#D8B28C',
+          cream: '#F6EFE6',
+          warm: '#F0E2D2',
+          border: '#E8D8C8',
+          ink: '#2B1B15',
+          muted: '#705B4F',
+          white: '#FFFFFF',
+          success: '#477A45',
+          warning: '#D99A32',
+          danger: '#B54735',
 
-          // ── Previous palette names ──
-          // Kept so existing classes (bg-brand-gold, text-brand-purple, ...) keep
-          // working. Each now points to the new color for the same ROLE it had.
-          purple: '#702D24',       // was headings / prices / links -> Deep Maroon
-          purpledark: '#5A231C',   // was purple hover -> darker maroon (derived)
-          gold: '#D96B91',         // was main buttons -> Rose Pink
-          golddark: '#C77A91',     // was button hover -> Dusty Pink
-          ivory: '#FDF2F5',        // was page background -> Soft Pink
-          lavender: '#E8C3CB',     // was borders / soft fills -> light rose gold (derived)
-          ink: '#4A211B',          // was text -> Dark Brown
-
-          // ── Legacy names from the original theme ──
-          teal: '#702D24',         // primary -> Deep Maroon
-          tealdark: '#5A231C',     // dark hover -> darker maroon
-          cream: '#FDF2F5',        // background -> Soft Pink
-          sand: '#E8C3CB',         // borders -> light rose gold
-          magenta: '#D96B91',      // primary -> Rose Pink
-          rose: '#C77A91',         // hover -> Dusty Pink
-          pink: '#D96B91',         // accent -> Rose Pink
-          green: '#D4AF37',        // highlight -> Champagne Gold
-          deepgreen: '#702D24'     // -> Deep Maroon
-        }
+          // Remapped legacy aliases so every older component adopts SpiceYard automatically
+          rosepink: '#5B3A2D',
+          blush: '#F0E2D2',
+          softpink: '#F6EFE6',
+          champagne: '#D8B28C',
+          maroon: '#5B3A2D',
+          brown: '#2B1B15',
+          lightgold: '#F0E2D2',
+          dustypink: '#452A20',
+          rosegold: '#E8D8C8',
+          brownsoft: '#705B4F',
+          purple: '#5B3A2D',
+          purpledark: '#452A20',
+          gold: '#5B3A2D',
+          golddark: '#452A20',
+          ivory: '#F6EFE6',
+          lavender: '#E8D8C8',
+          teal: '#5B3A2D',
+          tealdark: '#452A20',
+          sand: '#E8D8C8',
+          magenta: '#5B3A2D',
+          rose: '#A66A3F',
+          pink: '#A66A3F',
+          green: '#477A45',
+          deepgreen: '#5B3A2D',
+        },
       },
       fontFamily: {
-        display: ['var(--font-display)'],
-        body: ['var(--font-body)']
+        display: ['var(--font-outfit)', 'Outfit', 'sans-serif'],
+        body: ['var(--font-outfit)', 'Outfit', 'sans-serif'],
+        sans: ['var(--font-outfit)', 'Outfit', 'sans-serif'],
       },
       boxShadow: {
-        soft: '0 8px 30px -8px rgba(183,110,121,0.25)'   // rose-gold tinted
+        soft: '0 10px 30px -12px rgba(91, 58, 45, 0.14)',
+        card: '0 4px 20px -6px rgba(43, 27, 21, 0.08)',
+        lift: '0 18px 40px -18px rgba(91, 58, 45, 0.22)',
       },
       borderRadius: {
-        xl2: '1.25rem'
-      }
-    }
+        sm: '8px',
+        md: '14px',
+        lg: '20px',
+        hero: '24px',
+        xl2: '1.25rem',
+      },
+    },
   },
-  plugins: []
+  plugins: [],
 };

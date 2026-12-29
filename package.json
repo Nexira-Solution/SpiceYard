@@ -1,5 +1,5 @@
 {
-  "name": "Mithraa Enterprises",
+  "name": "spiceyard",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -15,6 +15,7 @@
     "bcryptjs": "2.4.3",
     "cloudinary": "^2.11.0",
     "dotenv": "16.4.5",
+    "framer-motion": "^15.0.3",
     "jsonwebtoken": "9.0.2",
     "lucide-react": "0.414.0",
     "mongodb": "^7.7.0",

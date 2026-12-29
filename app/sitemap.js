@@ -2,13 +2,11 @@ import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
 
-// Regenerate at most once per hour (ISR) so bots hitting /sitemap.xml don't trigger a DB query each time
 export const revalidate = 3600;
 
-const FALLBACK_SITE_URL = 'https://www.mithraashopping.com';
+const FALLBACK_SITE_URL = 'https://spiceyard.in';
 
 export default async function sitemap() {
-  // Strip trailing slash so we never emit "//" in URLs
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || FALLBACK_SITE_URL).replace(/\/+$/, '');
   let products = [];
   let categories = [];
@@ -16,7 +14,6 @@ export default async function sitemap() {
   try {
     await dbConnect();
     [products, categories] = await Promise.all([
-      // Sitemap protocol limit is 50,000 URLs per file
       Product.find({ isActive: true }).select('slug updatedAt').sort({ updatedAt: -1 }).limit(49000).lean(),
       Category.find({ isActive: true }).select('slug updatedAt').lean(),
     ]);
@@ -24,16 +21,12 @@ export default async function sitemap() {
     console.error('[sitemap] DB error:', err?.message);
   }
 
-  // Only pages you want indexed (cart/checkout are disallowed in robots.js)
-  const staticRoutes = [
-    {
-      url: siteUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
-    },
-    // Add other indexable static pages here, e.g. /about, /contact, /size-guide
-  ];
+  const staticRoutes = ['', '/products', '/about', '/bulk-enquiry', '/contact'].map((path) => ({
+    url: `${siteUrl}${path}`,
+    lastModified: new Date(),
+    changeFrequency: path === '' || path === '/products' ? 'daily' : 'monthly',
+    priority: path === '' ? 1 : 0.8,
+  }));
 
   const categoryRoutes = categories
     .filter((c) => c.slug)
@@ -47,7 +40,7 @@ export default async function sitemap() {
   const productRoutes = products
     .filter((p) => p.slug)
     .map((p) => ({
-      url: `${siteUrl}/product/${p.slug}`,
+      url: `${siteUrl}/products/${p.slug}`,
       lastModified: p.updatedAt || undefined,
       changeFrequency: 'weekly',
       priority: 0.7,

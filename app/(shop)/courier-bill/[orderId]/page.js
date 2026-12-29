@@ -52,9 +52,12 @@ export default async function CourierBillPage({ params }) {
           className="flex justify-between items-center pb-4 mb-4"
           style={{ borderBottom: `1px dashed ${ROSE_GOLD}` }}
         >
-          <h1 className="text-lg tracking-tight" style={{ fontFamily: FONT_SERIF, color: MAROON }}>
-            Shipping Label
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.png?v=spiceyard" alt="Spiceyard" className="h-9 w-auto object-contain" />
+            <h1 className="text-lg font-bold tracking-tight" style={{ color: MAROON }}>
+              Shipping Label
+            </h1>
+          </div>
           <span
             className="text-[11px] font-mono px-2.5 py-1"
             style={{ background: BLUSH, color: MAROON, borderRadius: '2px' }}
@@ -64,8 +67,8 @@ export default async function CourierBillPage({ params }) {
         </div>
 
         <p className={labelStyle} style={{ color: MAROON }}>From</p>
-        <p className="text-sm" style={{ color: INK }}>{settings?.storeName || 'Mithraa Enterprises'}</p>
-        <p className="text-sm" style={{ color: INK_SOFT }}>{settings?.address || 'Tamil Nadu'}</p>
+        <p className="text-sm" style={{ color: INK }}>{settings?.storeName || 'Spiceyard'}</p>
+        <p className="text-sm" style={{ color: INK_SOFT }}>{settings?.address || '25 3rd cross street extension Vijaynagar velachery chennai 42'}</p>
 
         <p className={`${labelStyle} mt-5`} style={{ color: MAROON }}>To</p>
         <p className="text-sm font-medium" style={{ color: INK }}>{order.customer?.name}</p>

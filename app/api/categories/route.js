@@ -15,9 +15,21 @@ import { requireAdmin } from '@/lib/apiAuth';
 //   topLevel   — only the main (parent-less) categories, each with a
 //                 `subcategories` array attached. This is what the navbar
 //                 should fetch to render "Main Category -> Subcategory" menus.
-export async function GET() {
+export async function GET(req) {
   await dbConnect();
-  const categories = await Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 });
+  const { searchParams } = new URL(req.url);
+  const showAll = searchParams.get('all') === '1' || searchParams.get('all') === 'true';
+  const filter = showAll ? {} : { isActive: true };
+  const categories = await Category.find(filter).sort({ sortOrder: 1, name: 1 });
+
+  let productCounts = {};
+  if (showAll) {
+    const Product = (await import('@/models/Product')).default;
+    const agg = await Product.aggregate([
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]);
+    productCounts = Object.fromEntries(agg.map((a) => [String(a._id), a.count]));
+  }
 
   const byParent = {};
   for (const c of categories) {
@@ -31,7 +43,12 @@ export async function GET() {
     subcategories: byParent[String(c._id)] || [],
   }));
 
-  return NextResponse.json({ categories, topLevel });
+  return NextResponse.json({
+    categories: showAll
+      ? categories.map((c) => ({ ...c.toObject(), productCount: productCounts[String(c._id)] || 0 }))
+      : categories,
+    topLevel,
+  });
 }
 
 export const POST = requireAdmin(async (req) => {

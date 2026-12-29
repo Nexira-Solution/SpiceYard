@@ -1,252 +1,205 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { MessageCircle } from 'lucide-react';
-
-// Theme: rose pink / champagne gold / maroon (keep in sync with the homepage)
-const ROSE = '#D96B91';                    // Rose Pink: primary (Submit button)
-const GOLD = '#D4AF37';                    // Champagne Gold: divider + form top edge
-const MAROON = '#702D24';                  // Deep Maroon: heading
-const INK = '#4A211B';                     // Dark Brown: primary text
-const INK_SOFT = '#8A5F58';                // muted brown: secondary text
-const PAPER = '#FDF2F5';                   // Soft Pink: page background
-const CARD = '#FFFFFF';                    // Pure White: form card, inputs
-const LINE = 'rgba(183, 110, 121, 0.35)';  // Rose Gold at 35%: borders
-const RUST = '#B0503A';                    // errors (matches checkout)
-
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP || '917708213567';
-
-const FALLBACK_PRODUCTS = ['Kurtis', 'Nighties', 'Innerwear', 'Other'];
-
-const inputClass =
-  'w-full px-4 py-3 text-sm outline-none transition-colors focus:border-[#D96B91]';
-
-const inputStyle = { color: INK, border: `1px solid ${LINE}`, background: CARD, borderRadius: '3px' };
-
-// Defined OUTSIDE the page component so it isn't re-created on every render
-// (re-creating it caused inputs to lose focus after each keystroke).
-function Field({ error, children }) {
-  return (
-    <div>
-      {children}
-      {error && (
-        <p className="text-[11px] mt-1" style={{ color: RUST }}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
+import { useState, useEffect } from 'react';
+import { CheckCircle2, MessageCircle, Send, Building2, Package, Truck } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export default function BulkEnquiryPage() {
-  const [productTypes, setProductTypes] = useState(FALLBACK_PRODUCTS);
   const [form, setForm] = useState({
-    name: '',
-    email: '',
-    address: '',
-    pincode: '',
+    businessName: '',
+    contactPerson: '',
     phone: '',
-    product: '',
-    quantity: '',
+    email: '',
+    businessType: 'Restaurant / Hotel',
+    productRequirements: '',
+    estimatedQuantity: '',
     message: '',
-    agree: false,
   });
-  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [whatsapp, setWhatsapp] = useState('');
 
-  // Use the store's own categories as product types, if available
   useEffect(() => {
-    fetch('/api/categories')
+    fetch('/api/admin/settings')
       .then((r) => r.json())
       .then((d) => {
-        const names = (d.topLevel || []).map((c) => c.name).filter(Boolean);
-        if (names.length) setProductTypes([...names, 'Other']);
+        if (d.settings?.whatsapp) setWhatsapp(String(d.settings.whatsapp).replace(/\D/g, ''));
       })
       .catch(() => {});
   }, []);
 
-  function update(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
-    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+  function update(k, v) {
+    setForm((f) => ({ ...f, [k]: v }));
   }
 
-  function validate() {
-    const e = {};
-    if (!form.name.trim()) e.name = 'Please enter your name';
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email';
-    if (!form.address.trim()) e.address = 'Please enter your address';
-    if (!/^\d{6}$/.test(form.pincode.trim())) e.pincode = 'Enter a 6-digit pincode';
-    if (!/^\d{10}$/.test(form.phone.replace(/\D/g, '').slice(-10)))
-      e.phone = 'Enter a valid 10-digit phone number';
-    if (!form.product) e.product = 'Select a product type';
-    if (!form.quantity || Number(form.quantity) < 1) e.quantity = 'Enter the quantity required';
-    if (!form.agree) e.agree = 'Please accept the Terms & Conditions';
-    setErrors(e);
-    return Object.keys(e).length === 0;
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (!form.contactPerson.trim() || !form.phone.trim() || !form.email.trim()) {
+      toast.error('Please fill name, phone and email.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, type: 'bulk' }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSubmitted(true);
+        toast.success('Bulk enquiry submitted!');
+      } else {
+        toast.error(data.error || 'Could not submit enquiry.');
+      }
+    } catch {
+      toast.error('Network error. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function onSubmit(ev) {
-    ev.preventDefault();
-    if (!validate()) return;
+  const inputCls = 'w-full px-3.5 py-2.5 rounded-[10px] bg-[#F6EFE6]/70 border border-[#E8D8C8] focus:border-[#5B3A2D] focus:bg-white outline-none text-sm text-[#2B1B15] transition-colors';
 
-    const lines = [
-      '*Bulk Order Enquiry*',
-      '',
-      `*Name:* ${form.name.trim()}`,
-      `*Email:* ${form.email.trim()}`,
-      `*Phone:* ${form.phone.trim()}`,
-      `*Address:* ${form.address.trim()}`,
-      `*Pincode:* ${form.pincode.trim()}`,
-      `*Product Type:* ${form.product}`,
-      `*Quantity Required:* ${form.quantity}`,
-    ];
-    if (form.message.trim()) lines.push('', `*Message:* ${form.message.trim()}`);
-
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }
+  const waHref = whatsapp
+    ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(
+        `Hi SpiceYard Bulk Team,\nBusiness: ${form.businessName || '-'}\nName: ${form.contactPerson || '-'}\nProducts: ${form.productRequirements || '-'}\nQty: ${form.estimatedQuantity || '-'}`
+      )}`
+    : '';
 
   return (
-    <div style={{ background: PAPER }}>
-      <main className="max-w-xl mx-auto px-4 py-10 sm:py-14">
-        <h1
-          className="text-2xl sm:text-3xl text-center tracking-[2px] uppercase mb-2"
-          style={{ color: MAROON }}
-        >
-          Bulk Order Enquiry
-        </h1>
-        <div className="w-12 h-[2px] mx-auto mb-8" style={{ background: GOLD }} />
-        <p className="text-center text-sm mb-8" style={{ color: INK_SOFT }}>
-          Fill in your details and we&apos;ll get back to you on WhatsApp.
-        </p>
+    <div className="bg-[#F6EFE6] min-h-screen py-10 sm:py-16">
+      <div className="sy-container max-w-5xl">
+        <div className="grid lg:grid-cols-12 gap-10 items-start">
+          {/* Left copy */}
+          <div className="lg:col-span-5 space-y-6">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-[0.22em] text-[#A66A3F]">
+                Wholesale &amp; B2B
+              </span>
+              <h1 className="mt-2 text-[32px] sm:text-[42px] font-bold text-[#2B1B15] leading-tight">
+                Need Spices in Bulk?
+              </h1>
+              <p className="mt-3 text-sm sm:text-base text-[#705B4F] leading-relaxed">
+                Special wholesale pricing, custom pack sizes and consistent harvest quality for hotels, restaurants, caterers, cloud kitchens and retailers.
+              </p>
+            </div>
 
-        <form
-          onSubmit={onSubmit}
-          noValidate
-          className="space-y-4 p-5 sm:p-8"
-          style={{ background: CARD, border: `1px solid ${LINE}`, borderTop: `2px solid ${GOLD}`, borderRadius: '4px' }}
-        >
-          <Field error={errors.name}>
-            <input
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Full Name*"
-              autoComplete="name"
-              value={form.name}
-              onChange={(e) => update('name', e.target.value)}
-            />
-          </Field>
-
-          <Field error={errors.email}>
-            <input
-              type="email"
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Email*"
-              autoComplete="email"
-              value={form.email}
-              onChange={(e) => update('email', e.target.value)}
-            />
-          </Field>
-
-          <Field error={errors.address}>
-            <input
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Full Address*"
-              autoComplete="street-address"
-              value={form.address}
-              onChange={(e) => update('address', e.target.value)}
-            />
-          </Field>
-
-          <Field error={errors.pincode}>
-            <input
-              inputMode="numeric"
-              maxLength={6}
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Pincode*"
-              autoComplete="postal-code"
-              value={form.pincode}
-              onChange={(e) => update('pincode', e.target.value.replace(/\D/g, ''))}
-            />
-          </Field>
-
-          <Field error={errors.phone}>
-            <input
-              type="tel"
-              inputMode="numeric"
-              maxLength={13}
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Phone Number*"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => update('phone', e.target.value.replace(/[^\d+\s]/g, ''))}
-            />
-          </Field>
-
-          <Field error={errors.product}>
-            <select
-              className={inputClass}
-              style={{ ...inputStyle, color: form.product ? INK : INK_SOFT }}
-              value={form.product}
-              onChange={(e) => update('product', e.target.value)}
-            >
-              <option value="">Product Type*</option>
-              {productTypes.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
+            <div className="space-y-3">
+              {[
+                { icon: Building2, title: 'HoReCa & Retail Supply', desc: 'Tailored quotes for kitchens, cafes and stores.' },
+                { icon: Package, title: 'Custom Pack Sizes', desc: 'Available in 500 g, 1 kg, 5 kg and bulk sacks.' },
+                { icon: Truck, title: 'Reliable Pan-India Dispatch', desc: 'Prompt scheduling and freshness-sealed packaging.' },
+              ].map(({ icon: Icon, title, desc }) => (
+                <div key={title} className="flex items-start gap-3.5 p-4 rounded-[14px] bg-white border border-[#E8D8C8]">
+                  <span className="w-10 h-10 rounded-[10px] bg-[#F0E2D2] text-[#5B3A2D] flex items-center justify-center shrink-0">
+                    <Icon size={18} />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#2B1B15]">{title}</h3>
+                    <p className="text-xs text-[#705B4F] mt-0.5">{desc}</p>
+                  </div>
+                </div>
               ))}
-            </select>
-          </Field>
+            </div>
 
-          <Field error={errors.quantity}>
-            <input
-              type="number"
-              min="1"
-              inputMode="numeric"
-              className={inputClass}
-              style={inputStyle}
-              placeholder="Quantity Required*"
-              value={form.quantity}
-              onChange={(e) => update('quantity', e.target.value)}
-            />
-          </Field>
+            {waHref && (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-[10px] bg-[#477A45] hover:bg-[#3A6638] text-white text-sm font-semibold transition-colors"
+              >
+                <MessageCircle size={17} /> Chat on WhatsApp
+              </a>
+            )}
+          </div>
 
-          <textarea
-            rows={5}
-            className={inputClass}
-            style={inputStyle}
-            placeholder="Message"
-            value={form.message}
-            onChange={(e) => update('message', e.target.value)}
-          />
-
-          <Field error={errors.agree}>
-            <label className="flex items-start gap-2.5 text-[13px] cursor-pointer" style={{ color: INK }}>
-              <input
-                type="checkbox"
-                className="mt-0.5 w-4 h-4 shrink-0"
-                style={{ accentColor: ROSE }}
-                checked={form.agree}
-                onChange={(e) => update('agree', e.target.checked)}
-              />
-              <span>I agree to the Terms &amp; Conditions and Privacy Policy.*</span>
-            </label>
-          </Field>
-
-          <button
-            type="submit"
-            className="w-full flex items-center justify-center gap-2 py-3.5 text-sm font-semibold tracking-[1.5px] uppercase text-white transition-colors bg-[#D96B91] hover:bg-[#C77A91]"
-            style={{ borderRadius: '4px' }}
-          >
-            <MessageCircle size={16} strokeWidth={1.75} />
-            Submit
-          </button>
-        </form>
-      </main>
+          {/* Right Form */}
+          <div className="lg:col-span-7 bg-white rounded-[20px] border border-[#E8D8C8] p-6 sm:p-9 shadow-card">
+            {submitted ? (
+              <div className="py-12 text-center space-y-3">
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#477A45]/12 text-[#477A45] flex items-center justify-center">
+                  <CheckCircle2 size={28} />
+                </div>
+                <h2 className="text-2xl font-bold text-[#2B1B15]">Enquiry Received!</h2>
+                <p className="text-sm text-[#705B4F] max-w-sm mx-auto">
+                  Thank you, {form.contactPerson}. Our wholesale team will review your requirements and get back to you shortly.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmitted(false);
+                    setForm({
+                      businessName: '', contactPerson: '', phone: '', email: '',
+                      businessType: 'Restaurant / Hotel', productRequirements: '', estimatedQuantity: '', message: '',
+                    });
+                  }}
+                  className="mt-4 btn-outline text-sm"
+                >
+                  Submit Another Enquiry
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={onSubmit} className="space-y-4">
+                <h2 className="text-xl font-bold text-[#2B1B15] mb-1">Request a Wholesale Quote</h2>
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Business Name</label>
+                    <input value={form.businessName} onChange={(e) => update('businessName', e.target.value)} placeholder="e.g. Spice Route Kitchen" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Contact Person *</label>
+                    <input required value={form.contactPerson} onChange={(e) => update('contactPerson', e.target.value)} placeholder="Your full name" className={inputCls} />
+                  </div>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Phone Number *</label>
+                    <input required type="tel" value={form.phone} onChange={(e) => update('phone', e.target.value)} placeholder="10-digit mobile number" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Email *</label>
+                    <input required type="email" value={form.email} onChange={(e) => update('email', e.target.value)} placeholder="business@example.com" className={inputCls} />
+                  </div>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Business Type</label>
+                    <select value={form.businessType} onChange={(e) => update('businessType', e.target.value)} className={inputCls}>
+                      <option>Restaurant / Hotel</option>
+                      <option>Retail Store / Supermarket</option>
+                      <option>Catering / Cloud Kitchen</option>
+                      <option>Distributor / Wholesaler</option>
+                      <option>Event / Corporate Gifting</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#705B4F] mb-1">Estimated Quantity</label>
+                    <input value={form.estimatedQuantity} onChange={(e) => update('estimatedQuantity', e.target.value)} placeholder="e.g. 25 kg / month" className={inputCls} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#705B4F] mb-1">Product Requirements</label>
+                  <input value={form.productRequirements} onChange={(e) => update('productRequirements', e.target.value)} placeholder="e.g. Turmeric Powder, Red Chilli, Garam Masala" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#705B4F] mb-1">Message / Packaging Notes</label>
+                  <textarea rows={4} value={form.message} onChange={(e) => update('message', e.target.value)} placeholder="Tell us about your preferred pack sizes, delivery city, or schedule..." className={inputCls} />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full btn-primary inline-flex items-center justify-center gap-2 py-3.5 text-sm disabled:opacity-50"
+                >
+                  <Send size={15} /> {submitting ? 'Submitting…' : 'Submit Bulk Enquiry'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -66,7 +66,23 @@ export async function GET(req) {
       }
     }
 
-    const size = searchParams.get('size');
+    const q = (searchParams.get('q') || searchParams.get('search') || '').trim();
+    if (q) {
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      query.$and = [
+        ...(query.$and || []),
+        {
+          $or: [
+            { name: { $regex: safe, $options: 'i' } },
+            { tags: { $regex: safe, $options: 'i' } },
+            { description: { $regex: safe, $options: 'i' } },
+            { ingredients: { $regex: safe, $options: 'i' } },
+          ],
+        },
+      ];
+    }
+
+    const size = searchParams.get('size') || searchParams.get('packSize');
     if (size) query['variants.sizes.size'] = size;
 
     const minPrice = searchParams.get('minPrice');
@@ -84,20 +100,25 @@ export async function GET(req) {
     if (flag === 'featured') query.isFeatured = true;
     if (flag === 'discount') Object.assign(query, liveDiscountQuery());
 
-    // "New Arrivals" fallback: 30 days -> 90 days -> no date filter.
+    // "New Arrivals": explicit flag OR recent products (30d -> 90d -> all)
     if (flag === 'newarrival') {
-      const cutoff30 = new Date();
-      cutoff30.setDate(cutoff30.getDate() - 30);
-      const cutoff90 = new Date();
-      cutoff90.setDate(cutoff90.getDate() - 90);
+      const flaggedCount = await Product.countDocuments({ ...query, isNewArrival: true });
+      if (flaggedCount > 0) {
+        query.isNewArrival = true;
+      } else {
+        const cutoff30 = new Date();
+        cutoff30.setDate(cutoff30.getDate() - 30);
+        const cutoff90 = new Date();
+        cutoff90.setDate(cutoff90.getDate() - 90);
 
-      const [count30, count90] = await Promise.all([
-        Product.countDocuments({ ...query, createdAt: { $gte: cutoff30 } }),
-        Product.countDocuments({ ...query, createdAt: { $gte: cutoff90 } }),
-      ]);
+        const [count30, count90] = await Promise.all([
+          Product.countDocuments({ ...query, createdAt: { $gte: cutoff30 } }),
+          Product.countDocuments({ ...query, createdAt: { $gte: cutoff90 } }),
+        ]);
 
-      if (count30 > 0) query.createdAt = { $gte: cutoff30 };
-      else if (count90 > 0) query.createdAt = { $gte: cutoff90 };
+        if (count30 > 0) query.createdAt = { $gte: cutoff30 };
+        else if (count90 > 0) query.createdAt = { $gte: cutoff90 };
+      }
     }
 
     const sort = searchParams.get('sort') || 'newest';
@@ -191,6 +212,7 @@ export const POST = requireAdmin(async (req) => {
 
     revalidateTag('products');
     revalidatePath('/');
+    revalidatePath('/products');
     revalidatePath('/discounts');
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {

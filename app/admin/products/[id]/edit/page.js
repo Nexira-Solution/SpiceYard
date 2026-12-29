@@ -10,7 +10,6 @@ export default function EditProductPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    // admin=1 -> fresh, uncached read straight from the DB (includes inactive products)
     fetch(`/api/products/${id}?admin=1`, { cache: 'no-store' })
       .then(async (r) => {
         const d = await r.json();
@@ -20,12 +19,30 @@ export default function EditProductPage() {
       .catch((e) => setError(e.message));
   }, [id]);
 
-  if (error) return <p className="text-brand-ink/50">{error}</p>;
-  if (!initial) return <p className="text-brand-ink/50">Loading product...</p>;
+  if (error) {
+    return (
+      <div className="bg-white border border-[#B54735] rounded-[14px] p-6 text-sm text-[#B54735]">
+        {error}
+      </div>
+    );
+  }
+  if (!initial) {
+    return (
+      <div className="space-y-4 max-w-4xl">
+        <div className="h-10 w-64 rounded-[10px] sy-skeleton" />
+        <div className="h-64 rounded-[14px] sy-skeleton" />
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <h1 className="font-display text-2xl font-bold text-brand-magenta mb-5">Edit Product</h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl sm:text-[28px] font-bold text-[#2B1B15]">Edit Spice Product</h1>
+        <p className="text-sm text-[#806B5E]">
+          Update images, pack sizes, pricing, stock, spice metadata and SEO for {initial.name}.
+        </p>
+      </div>
       <ProductForm initial={initial} productId={id} />
     </div>
   );

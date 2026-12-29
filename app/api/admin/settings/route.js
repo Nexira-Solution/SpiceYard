@@ -64,6 +64,34 @@ function sanitizeMarquee(m) {
   };
 }
 
+function sanitizeFooterLinks(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => ({
+      label: String(item?.label || '').trim().slice(0, 60),
+      href: String(item?.href || '').trim().slice(0, 200)
+    }))
+    .filter((item) => item.label && item.href)
+    .slice(0, 12);
+}
+
+function sanitizeFooter(f) {
+  const badges = Array.isArray(f?.paymentBadges)
+    ? f.paymentBadges.map((b) => String(b || '').trim().slice(0, 30)).filter(Boolean).slice(0, 8)
+    : [];
+  return {
+    description: String(f?.description ?? '').trim().slice(0, 400),
+    bottomText: String(f?.bottomText ?? '').trim().slice(0, 140),
+    paymentBadges: badges,
+    aboutTitle: String(f?.aboutTitle ?? '').trim().slice(0, 60),
+    aboutLinks: sanitizeFooterLinks(f?.aboutLinks),
+    shopTitle: String(f?.shopTitle ?? '').trim().slice(0, 60),
+    supportTitle: String(f?.supportTitle ?? '').trim().slice(0, 60),
+    supportLinks: sanitizeFooterLinks(f?.supportLinks),
+    contactTitle: String(f?.contactTitle ?? '').trim().slice(0, 60)
+  };
+}
+
 export async function GET() {
   await dbConnect();
   let settings = await Settings.findOne({ key: 'global' });
@@ -79,8 +107,20 @@ export const PUT = requireAdmin(async (req) => {
   if ('stateShipping' in body) body.stateShipping = sanitizeStateShipping(body.stateShipping);
   if ('liveStreams' in body) body.liveStreams = sanitizeLiveStreams(body.liveStreams);
   if ('marquee' in body) body.marquee = sanitizeMarquee(body.marquee);
+  if ('footer' in body && body.footer && typeof body.footer === 'object') {
+    body.footer = sanitizeFooter(body.footer);
+  }
+  if ('trustFeatures' in body && Array.isArray(body.trustFeatures)) {
+    body.trustFeatures = body.trustFeatures
+      .map((s) => String(s || '').trim().slice(0, 60))
+      .filter(Boolean)
+      .slice(0, 8);
+  }
   const settings = await Settings.findOneAndUpdate({ key: 'global' }, body, { new: true, upsert: true });
-  revalidatePath('/'); // homepage uses ISR (600s), so refresh it right away
+  revalidatePath('/', 'layout');
+  revalidatePath('/');
+  revalidatePath('/products');
+  revalidatePath('/about');
   return NextResponse.json({ settings });
 });
 

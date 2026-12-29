@@ -4,24 +4,20 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import toast from 'react-hot-toast';
 
 const WishlistContext = createContext(null);
-const STORAGE_KEY = 'me_wishlist_v1';
-
-// Rose pink / champagne gold / soft pink tokens (same as Navbar).
-const ROSE = '#D96B91';       // rose pink: success icon
-const GOLD = '#D4AF37';       // champagne gold: toast accent bar
-const ROSE_GOLD = '#B76E79';  // rose gold: "removed" accent bar
-const INK = '#4A211B';        // dark brown: toast text
-const WHITE = '#FFFFFF';      // pure white: toast card
+const STORAGE_KEY = 'sy_wishlist_v1';
+const LEGACY_STORAGE_KEY = 'me_wishlist_v1';
 
 const toastStyle = {
+  fontFamily: 'var(--font-outfit), Outfit, sans-serif',
   fontSize: '13px',
-  fontWeight: 600,
-  color: INK,
-  background: WHITE,
-  borderRadius: '4px',
+  fontWeight: 500,
+  color: '#2B1B15',
+  background: '#FFFFFF',
+  borderRadius: '10px',
   padding: '10px 14px',
-  boxShadow: '0 2px 12px rgba(112,45,36,0.12)',
-  borderLeft: `3px solid ${GOLD}`,
+  border: '1px solid #E8D8C8',
+  boxShadow: '0 10px 28px -10px rgba(91,58,45,0.2)',
+  borderLeft: '3px solid #5B3A2D',
 };
 
 export function WishlistProvider({ children }) {
@@ -30,27 +26,31 @@ export function WishlistProvider({ children }) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) setWishlist(JSON.parse(raw));
     } catch {}
     setLoaded(true);
   }, []);
 
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORAGE_KEY, JSON.stringify(wishlist));
+    if (loaded) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(wishlist));
+      } catch {}
+    }
   }, [wishlist, loaded]);
 
   const addToWishlist = useCallback((productId) => {
     setWishlist((prev) => (prev.includes(productId) ? prev : [...prev, productId]));
-    toast.success('Added to wishlist', {
+    toast.success('Saved to wishlist', {
       style: toastStyle,
-      iconTheme: { primary: ROSE, secondary: WHITE },
+      iconTheme: { primary: '#5B3A2D', secondary: '#FFFFFF' },
     });
   }, []);
 
   const removeFromWishlist = useCallback((productId) => {
     setWishlist((prev) => prev.filter((id) => id !== productId));
-    toast('Removed from wishlist', { icon: '💔', style: { ...toastStyle, borderLeftColor: ROSE_GOLD } });
+    toast('Removed from wishlist', { style: { ...toastStyle, borderLeftColor: '#D8B28C' } });
   }, []);
 
   const toggleWishlist = useCallback((productId) => {

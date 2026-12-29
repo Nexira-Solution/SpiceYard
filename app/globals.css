@@ -3,182 +3,224 @@
 @tailwind utilities;
 
 :root {
-  /* Fonts (--font-display and --font-body are set by next/font in layout.js) */
+  /* SpiceYard Design System Tokens */
+  --sy-primary: #5B3A2D;
+  --sy-primary-hover: #452A20;
+  --sy-secondary: #A66A3F;
+  --sy-accent: #D8B28C;
+  --sy-bg: #F6EFE6;
+  --sy-surface: #FFFFFF;
+  --sy-surface-warm: #F0E2D2;
+  --sy-text-primary: #2B1B15;
+  --sy-text-secondary: #705B4F;
+  --sy-border: #E8D8C8;
+  --sy-success: #477A45;
+  --sy-warning: #D99A32;
+  --sy-danger: #B54735;
 
-  /* Brand palette: rose pink / champagne gold / maroon (matches tailwind.config.js) */
-  --brand-rose: #D96B91;           /* Rose Pink: primary (buttons, prices, links) */
-  --brand-dusty: #C77A91;          /* Dusty Pink: hover */
-  --brand-blush: #F8DDE6;          /* Blush Pink: secondary (soft fills) */
-  --brand-softpink: #FDF2F5;       /* Soft Pink: page background */
-  --brand-champagne: #D4AF37;      /* Champagne Gold: accent */
-  --brand-lightgold: #F5E6A8;      /* Light Gold: highlights */
-  --brand-gold-text: #8A6D12;      /* text-safe gold for use on light backgrounds */
-  --brand-maroon: #702D24;         /* Deep Maroon: headings */
-  --brand-maroon-dark: #5A231C;    /* darker maroon for hovers (derived) */
-  --brand-brown: #4A211B;          /* Dark Brown: text */
-  --brand-brown-soft: #8A5F58;     /* muted brown: secondary text (derived) */
-  --brand-white: #FFFFFF;          /* Pure White: cards */
-  --brand-rosegold: #B76E79;       /* Rose Gold: borders */
-
-  --brand-border: rgba(183, 110, 121, 0.35);  /* Rose Gold at 35%: default hairline */
-
-  /* Previous palette names: kept so existing var(--brand-*) references keep working.
-     Each points to the new color for the same ROLE it had (same as tailwind.config.js). */
-  --brand-purple: var(--brand-maroon);          /* headings / prices -> maroon */
-  --brand-purple-dark: var(--brand-maroon-dark);
-  --brand-gold: var(--brand-rose);              /* main buttons -> rose pink */
-  --brand-gold-dark: var(--brand-dusty);        /* button hover -> dusty pink */
-  --brand-ivory: var(--brand-softpink);         /* page background -> soft pink */
-  --brand-lavender: #E8C3CB;                    /* borders / soft fills -> light rose gold */
-  --brand-lavender-light: var(--brand-blush);   /* wash fill -> blush */
-  --brand-ink: var(--brand-brown);              /* text -> dark brown */
-
-  /* Older legacy aliases */
-  --brand-teal: var(--brand-maroon);
-  --brand-teal-dark: var(--brand-maroon-dark);
-  --brand-cream: var(--brand-softpink);
-  --brand-sand: var(--brand-lavender);
-  --brand-sand-light: var(--brand-blush);
-  --brand-peach: var(--brand-rose);
-  --brand-peach-dark: var(--brand-gold-text);
-  --brand-peach-light: var(--brand-blush);
+  /* Compatibility aliases for older components */
+  --brand-rose: var(--sy-primary);
+  --brand-dusty: var(--sy-primary-hover);
+  --brand-blush: var(--sy-surface-warm);
+  --brand-softpink: var(--sy-bg);
+  --brand-champagne: var(--sy-accent);
+  --brand-lightgold: var(--sy-surface-warm);
+  --brand-gold-text: var(--sy-secondary);
+  --brand-maroon: var(--sy-primary);
+  --brand-maroon-dark: var(--sy-primary-hover);
+  --brand-brown: var(--sy-text-primary);
+  --brand-brown-soft: var(--sy-text-secondary);
+  --brand-white: var(--sy-surface);
+  --brand-rosegold: var(--sy-border);
+  --brand-border: var(--sy-border);
+  --brand-purple: var(--sy-primary);
+  --brand-purple-dark: var(--sy-primary-hover);
+  --brand-gold: var(--sy-primary);
+  --brand-gold-dark: var(--sy-primary-hover);
+  --brand-ivory: var(--sy-bg);
+  --brand-lavender: var(--sy-border);
+  --brand-lavender-light: var(--sy-surface-warm);
+  --brand-ink: var(--sy-text-primary);
+  --brand-teal: var(--sy-primary);
+  --brand-teal-dark: var(--sy-primary-hover);
+  --brand-cream: var(--sy-bg);
+  --brand-sand: var(--sy-border);
+  --brand-sand-light: var(--sy-surface-warm);
+  --brand-peach: var(--sy-secondary);
+  --brand-peach-dark: var(--sy-primary);
+  --brand-peach-light: var(--sy-surface-warm);
 }
 
 html {
   scroll-behavior: smooth;
-  /* CHANGED: maroon shows behind any leftover space below the footer */
-  background: var(--brand-maroon);
+  background: var(--sy-bg);
+  font-family: var(--font-outfit), 'Outfit', sans-serif;
 }
 
 body {
-  /* CHANGED: was var(--brand-softpink). The pink now lives on the shop layout wrapper. */
-  background: transparent;
-  color: var(--brand-brown);
+  background: var(--sy-bg);
+  color: var(--sy-text-primary);
+  font-family: var(--font-outfit), 'Outfit', sans-serif;
+  overflow-x: hidden;
 }
 
 * {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Scrollbar: rose-gold thumb on soft pink track */
+h1, h2, h3, h4, h5, h6, button, input, select, textarea {
+  font-family: var(--font-outfit), 'Outfit', sans-serif;
+}
+
+/* Warm SpiceYard Scrollbar */
 ::-webkit-scrollbar {
-  height: 6px;
-  width: 6px;
+  height: 7px;
+  width: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--brand-softpink);
+  background: var(--sy-bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(183, 110, 121, 0.55);
+  background: var(--sy-accent);
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--brand-rosegold);
+  background: var(--sy-secondary);
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Primary button: solid rose pink with white text, flat minimalist radius */
+/* Reusable SpiceYard Buttons */
 .btn-primary {
-  background: var(--brand-rose);
-  color: var(--brand-white);
+  background: var(--sy-primary);
+  color: var(--sy-surface);
   font-weight: 600;
-  border-radius: 4px;
-  padding: 0.7rem 1.6rem;
-  border: none;
-  font-family: var(--font-body);
-  transition: background 0.15s ease;
+  border-radius: 10px;
+  padding: 0.72rem 1.5rem;
+  border: 1px solid var(--sy-primary);
+  transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
   cursor: pointer;
 }
 .btn-primary:hover {
-  background: var(--brand-dusty);
+  background: var(--sy-primary-hover);
+  border-color: var(--sy-primary-hover);
+  box-shadow: 0 8px 20px -8px rgba(91, 58, 45, 0.45);
+}
+.btn-primary:active {
+  transform: scale(0.98);
 }
 .btn-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* Secondary button: white with a rose-gold border, blush on hover */
 .btn-secondary {
-  background: var(--brand-white);
-  color: var(--brand-brown);
+  background: var(--sy-surface);
+  color: var(--sy-text-primary);
   font-weight: 500;
-  border-radius: 4px;
-  padding: 0.7rem 1.6rem;
-  border: 1px solid var(--brand-border);
-  font-family: var(--font-body);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  border-radius: 10px;
+  padding: 0.72rem 1.5rem;
+  border: 1px solid var(--sy-border);
+  transition: background 0.2s ease, border-color 0.2s ease;
   cursor: pointer;
 }
 .btn-secondary:hover {
-  background: var(--brand-blush);
-  border-color: var(--brand-rosegold);
+  background: var(--sy-surface-warm);
+  border-color: var(--sy-accent);
 }
 
-/* Outline button: maroon border, flips to solid maroon on hover */
 .btn-outline {
-  border: 1px solid var(--brand-maroon);
-  color: var(--brand-maroon);
-  font-weight: 500;
-  border-radius: 4px;
-  padding: 0.65rem 1.5rem;
-  background: var(--brand-white);
-  font-family: var(--font-body);
-  transition: background 0.15s ease, color 0.15s ease;
+  border: 1.5px solid var(--sy-primary);
+  color: var(--sy-primary);
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 0.7rem 1.5rem;
+  background: transparent;
+  transition: background 0.2s ease, color 0.2s ease;
   cursor: pointer;
 }
 .btn-outline:hover {
-  background: var(--brand-maroon);
-  color: var(--brand-white);
+  background: var(--sy-primary);
+  color: var(--sy-surface);
 }
 
-/* Soft button: blush fill with maroon text (name kept for existing references) */
 .btn-gold {
-  background: var(--brand-blush);
-  color: var(--brand-maroon);
+  background: var(--sy-accent);
+  color: var(--sy-text-primary);
   font-weight: 600;
-  border-radius: 4px;
-  padding: 0.7rem 1.6rem;
-  border: 1px solid var(--brand-border);
-  font-family: var(--font-body);
-  transition: background 0.15s ease;
+  border-radius: 10px;
+  padding: 0.72rem 1.5rem;
+  border: 1px solid var(--sy-accent);
+  transition: background 0.2s ease, transform 0.15s ease;
   cursor: pointer;
 }
 .btn-gold:hover {
-  background: #F3CCD9; /* slightly deeper blush */
+  background: var(--sy-surface-warm);
 }
 
-/* Section title */
 .section-title {
-  font-family: var(--font-display);
-  color: var(--brand-maroon);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  color: var(--sy-text-primary);
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
-/* Card */
 .card-soft {
-  background: var(--brand-white);
-  border-radius: 6px;
-  border: 1px solid var(--brand-border);
-  box-shadow: none;
-  transition: border-color 0.15s ease;
+  background: var(--sy-surface);
+  border-radius: 14px;
+  border: 1px solid var(--sy-border);
+  box-shadow: 0 4px 20px -10px rgba(43, 27, 21, 0.08);
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 .card-soft:hover {
-  border-color: var(--brand-rosegold);
+  border-color: var(--sy-accent);
+  box-shadow: 0 14px 32px -16px rgba(91, 58, 45, 0.22);
 }
 
-/* Subtle divider: use as <div class="gold-divider"> */
+.sy-container {
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+@media (min-width: 640px) {
+  .sy-container {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  .sy-container {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
 .gold-divider {
   height: 1px;
-  background: var(--brand-border);
+  background: var(--sy-border);
   margin: 0.75rem 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+/* SpiceYard skeleton shimmer */
+@keyframes sy-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.sy-skeleton {
+  background: linear-gradient(90deg, #F0E2D2 25%, #FAF4EC 50%, #F0E2D2 75%);
+  background-size: 200% 100%;
+  animation: sy-shimmer 1.6s ease-in-out infinite;
 }
 
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

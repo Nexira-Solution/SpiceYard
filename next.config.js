@@ -31,12 +31,16 @@ const nextConfig = {
 
   eslint: { ignoreDuringBuilds: true },
 
-  // Cache static files in /public aggressively
+  // Keep public images revalidatable so updated logos/assets appear immediately
   async headers() {
     return [
       {
-        source: '/:all*(svg|jpg|jpeg|png|webp|gif|ico|woff2)',
+        source: '/:all*(woff2)',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/:all*(svg|jpg|jpeg|png|webp|gif|ico)',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, must-revalidate' }],
       },
     ];
   },

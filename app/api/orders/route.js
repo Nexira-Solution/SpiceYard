@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { dbConnect } from '@/lib/mongodb';
 import Order from '@/models/Order';
 import PendingOrder from '@/models/PendingOrder';
+import Settings from '@/models/Settings';
 import { requireAdmin } from '@/lib/apiAuth';
 import { createOrderIdempotent } from '@/lib/orderService';
 import { OrderError } from '@/lib/orderCalc';
@@ -11,10 +12,25 @@ export async function POST(req) {
     await dbConnect();
     const body = await req.json();
 
-    // This public route is for paid Razorpay orders only. Without this check,
-    // anyone could send paymentMethod "cod" and create an unpaid order.
-    // Admin orders go through /api/orders/admin (password protected).
-    if (body.paymentMethod !== 'razorpay' || !body.razorpayOrderId) {
+    const method = body.paymentMethod;
+    if (method === 'razorpay') {
+      if (!body.razorpayOrderId) {
+        return NextResponse.json({ error: 'Missing Razorpay order reference' }, { status: 400 });
+      }
+    } else if (method === 'cod') {
+      const settings = await Settings.findOne({ key: 'global' }).select('codEnabled').lean();
+      if (settings && settings.codEnabled === false) {
+        return NextResponse.json({ error: 'Cash on Delivery is currently disabled' }, { status: 400 });
+      }
+      const phone = String(body.customer?.phone || '').replace(/\D/g, '');
+      const pin = String(body.shippingAddress?.pincode || '').replace(/\D/g, '');
+      if (phone.length !== 10) {
+        return NextResponse.json({ error: 'Please enter a valid 10-digit mobile number' }, { status: 400 });
+      }
+      if (pin.length !== 6) {
+        return NextResponse.json({ error: 'Please enter a valid 6-digit pincode' }, { status: 400 });
+      }
+    } else {
       return NextResponse.json({ error: 'Invalid payment method' }, { status: 400 });
     }
 
@@ -29,6 +45,9 @@ export async function POST(req) {
     return NextResponse.json({ order }, { status: created ? 201 : 200 });
   } catch (err) {
     if (err instanceof OrderError) {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn('Order validation failed (400):', err.message);
+      }
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
     console.error('Order creation failed:', err);

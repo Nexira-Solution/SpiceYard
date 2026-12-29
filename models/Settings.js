@@ -33,14 +33,97 @@ const LiveStreamsSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const FooterLinkSchema = new mongoose.Schema(
+  {
+    label: { type: String, default: '' },
+    href: { type: String, default: '' }
+  },
+  { _id: false }
+);
+
+const FooterSettingsSchema = new mongoose.Schema(
+  {
+    description: {
+      type: String,
+      default: 'Handpicked, sun-dried and naturally processed spices and masalas crafted for richer, fresher, more authentic meals every day.'
+    },
+    bottomText: { type: String, default: 'Crafted with care for pure Indian spices' },
+    paymentBadges: { type: [String], default: ['UPI', 'Cards', 'Net Banking'] },
+    aboutTitle: { type: String, default: 'About Spiceyard' },
+    aboutLinks: {
+      type: [FooterLinkSchema],
+      default: [
+        { label: 'Our Story', href: '/about' },
+        { label: 'Contact', href: '/contact' },
+        { label: 'Bulk Enquiry', href: '/bulk-enquiry' },
+        { label: 'Track Order', href: '/track-order' }
+      ]
+    },
+    shopTitle: { type: String, default: 'Shop' },
+    supportTitle: { type: String, default: 'Customer Support' },
+    supportLinks: {
+      type: [FooterLinkSchema],
+      default: [
+        { label: 'Shipping Policy', href: '/shipping-policy' },
+        { label: 'Returns Policy', href: '/returns-policy' },
+        { label: 'Privacy Policy', href: '/privacy-policy' },
+        { label: 'Terms & Conditions', href: '/terms-and-conditions' },
+        { label: 'FAQs', href: '/contact#faqs' }
+      ]
+    },
+    contactTitle: { type: String, default: 'Get In Touch' }
+  },
+  { _id: false }
+);
+
 const SettingsSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, unique: true },
-    storeName: { type: String },
-    logo: { type: String },
-    whatsapp: { type: String },
-    instagram: { type: String },
-    address: { type: String },
+    storeName: { type: String, default: 'Spiceyard' },
+    tagline: { type: String, default: 'SPICES AND BEYOND' },
+    ownerName: { type: String, default: '' },
+    logo: { type: String, default: '/logo.png?v=spiceyard' },
+    phone: { type: String, default: '9941984000' },
+    phone2: { type: String, default: '' },
+    email: { type: String, default: 'pepper.spicetree@gmail.com' },
+    whatsapp: { type: String, default: '919941984000' },
+    instagram: { type: String, default: '' },
+    address: { type: String, default: '25 3rd cross street extension Vijaynagar velachery chennai 42' },
+    codEnabled: { type: Boolean, default: false },
+    trustFeatures: {
+      type: [String],
+      default: ['100% Natural', 'No Added Preservatives', 'Farm to Kitchen', 'Premium Quality']
+    },
+    goodnessSection: {
+      heading: { type: String, default: 'The Goodness of Pure Spices' },
+      description: {
+        type: String,
+        default: 'Discover authentic flavour with carefully selected ingredients, traditional processing and quality you can taste.'
+      },
+      image: { type: String, default: '/images/banners/goodness-story.png' },
+      points: {
+        type: [String],
+        default: [
+          'Carefully sourced ingredients',
+          'Traditional processing methods',
+          'Freshness sealed packaging',
+          'Quality checked products'
+        ]
+      }
+    },
+    qualityBanner: {
+      heading: { type: String, default: 'Pure Ingredients. Honest Flavours.' },
+      subtitle: { type: String, default: 'A little quality goes a long way in every kitchen.' },
+      image: { type: String, default: '/images/banners/quality-banner.png' },
+      buttonText: { type: String, default: 'Explore Our Collection' },
+      link: { type: String, default: '/products' }
+    },
+    bulkBanner: {
+      heading: { type: String, default: 'Need Spices in Bulk?' },
+      subtitle: { type: String, default: 'Special pricing for hotels, restaurants, retailers and businesses.' },
+      image: { type: String, default: '/images/banners/bulk-spices.png' },
+      buttonText: { type: String, default: 'Bulk Enquiry' }
+    },
 
     // Weight-based shipping. See lib/shipping.js, the only place this is calculated.
     weightSlabs: { type: [Number], default: [] }, // "other states" chart: [0–1kg, 1–2kg, ...]
@@ -66,6 +149,9 @@ const SettingsSchema = new mongoose.Schema(
       enabled: { type: Boolean, default: true },
       messages: { type: [String], default: [] }
     },
+
+    // Footer content managed from Admin → Site Settings
+    footer: { type: FooterSettingsSchema, default: () => ({}) },
 
     seoTitle: { type: String },
     seoDescription: { type: String }

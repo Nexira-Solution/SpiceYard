@@ -1,43 +1,35 @@
 import './globals.css';
-import { Playfair_Display, Poppins } from 'next/font/google';
+import { Outfit } from 'next/font/google';
 import { unstable_cache } from 'next/cache';
 import { Toaster } from 'react-hot-toast';
 import { CartProvider } from '@/components/CartContext';
 import { WishlistProvider } from '@/components/WhishlistContext';
-// import BottomNav from '@/components/BottomNav';
+import MotionProvider from '@/components/MotionProvider';
 import { dbConnect } from '@/lib/mongodb';
 import Settings from '@/models/Settings';
 
-const display = Playfair_Display({
+const outfit = Outfit({
   subsets: ['latin'],
-  variable: '--font-display',
-  weight: ['600', '700', '800'],
+  variable: '--font-outfit',
+  weight: ['300', '400', '500', '600', '700', '800'],
   display: 'swap',
 });
 
-const body = Poppins({
-  subsets: ['latin'],
-  variable: '--font-body',
-  weight: ['300', '400', '500', '600', '700'],
-  display: 'swap',
-});
-
-const SITE_NAME = 'Mithra Enterprise';
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mithraashopping.com').replace(/\/+$/, '');
-const DEFAULT_TITLE = 'Mithra Enterprise | Shop gifts, return gifts, handmade crafts, craft supplies and home decor from Mithraa Enterprises, East Street, Veeramanickam, Tiruchendur, Tuticorin.';
+const SITE_NAME = 'Spiceyard';
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://spiceyard.in').replace(/\/+$/, '');
+const DEFAULT_TITLE = 'Spiceyard — Spices and Beyond | Pure Indian Spices & Masalas';
 const DEFAULT_DESCRIPTION =
-  'Shop gifts, return gifts, handmade crafts, craft supplies and home decor from Mithraa Enterprises, East Street, Veeramanickam, Tiruchendur, Tuticorin.';
+  'Handpicked, sun-dried and naturally processed pure Indian spices, whole spices, masala blends, herbs and seasonings from farm to kitchen.';
 
-// Cached for 1 hour. Call revalidateTag('settings') after saving settings in admin.
 const getSeoSettings = unstable_cache(
   async () => {
     try {
       await dbConnect();
       const s = await Settings.findOne({ key: 'global' })
-        .select('seoTitle seoDescription')
+        .select('seoTitle seoDescription storeName')
         .lean();
       return s
-        ? { seoTitle: s.seoTitle || null, seoDescription: s.seoDescription || null }
+        ? { seoTitle: s.seoTitle || null, seoDescription: s.seoDescription || null, storeName: s.storeName || null }
         : null;
     } catch {
       return null;
@@ -49,33 +41,28 @@ const getSeoSettings = unstable_cache(
 
 export async function generateMetadata() {
   const settings = await getSeoSettings();
-
   const title = settings?.seoTitle || DEFAULT_TITLE;
   const description = settings?.seoDescription || DEFAULT_DESCRIPTION;
 
   return {
     metadataBase: new URL(SITE_URL),
-    title: { default: title, template: `%s | ${SITE_NAME}` },
+    title: { default: title, template: `%s | Spiceyard` },
     description,
     applicationName: SITE_NAME,
-    generator: 'Next.js',
     authors: [{ name: SITE_NAME, url: SITE_URL }],
     creator: SITE_NAME,
     publisher: SITE_NAME,
-    category: 'shopping',
+    category: 'food',
     keywords: [
-      'women kurtis online',
-      'kurtis for women',
-      'sling bags',
-      'stationary',
-      'christmas gifts',
-      'return gifts',
-      'Mithraa Enterprise',
-      'handbags',
+      'Indian spices online',
+      'pure turmeric powder',
+      'garam masala',
+      'whole spices',
+      'red chilli powder',
+      'coriander powder',
+      'SpiceYard',
+      'bulk spices India',
     ],
-    // NOTE: do NOT set `alternates.canonical` here. A layout-level canonical
-    // would point every page at the homepage. Set it per page in each
-    // page's generateMetadata (e.g. alternates: { canonical: `/product/${slug}` }).
     formatDetection: { email: false, address: false, telephone: false },
     openGraph: {
       title,
@@ -84,12 +71,13 @@ export async function generateMetadata() {
       type: 'website',
       locale: 'en_IN',
       url: SITE_URL,
-      // Add /app/opengraph-image.jpg (1200x630) and Next will wire it up automatically
+      images: ['/images/banners/hero-spices.jpg'],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      images: ['/images/banners/hero-spices.jpg'],
     },
     robots: {
       index: true,
@@ -102,11 +90,10 @@ export async function generateMetadata() {
         'max-video-preview': -1,
       },
     },
-    // Add after verifying in Google Search Console / Bing Webmaster
-    // verification: { google: 'YOUR_GOOGLE_CODE', other: { 'msvalidate.01': 'YOUR_BING_CODE' } },
     icons: {
-      icon: '/favicon.ico',
-      // apple: '/apple-touch-icon.png',
+      icon: '/logo.png?v=spiceyard',
+      shortcut: '/logo.png?v=spiceyard',
+      apple: '/logo.png?v=spiceyard',
     },
   };
 }
@@ -114,77 +101,71 @@ export async function generateMetadata() {
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#ffffff',
+  themeColor: '#5B3A2D',
 };
 
-// Site-wide structured data: Organization + WebSite (enables sitelinks / brand knowledge panel)
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
       '@type': 'Organization',
       '@id': `${SITE_URL}/#organization`,
-      name: SITE_NAME,
+      name: 'Spiceyard',
+      description: 'Spices and Beyond — Pure Indian Spices & Masalas',
       url: SITE_URL,
-      logo: `${SITE_URL}/logo.png`, // make sure this file exists in /public
-      // sameAs: ['https://www.instagram.com/...', 'https://www.facebook.com/...'],
+      logo: `${SITE_URL}/logo.png?v=spiceyard`,
     },
     {
       '@type': 'WebSite',
       '@id': `${SITE_URL}/#website`,
       url: SITE_URL,
-      name: SITE_NAME,
+      name: 'Spiceyard',
       inLanguage: 'en-IN',
       publisher: { '@id': `${SITE_URL}/#organization` },
-      // Keep only if you have a /search?q= page
-      // potentialAction: {
-      //   '@type': 'SearchAction',
-      //   target: `${SITE_URL}/search?q={search_term_string}`,
-      //   'query-input': 'required name=search_term_string',
-      // },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${SITE_URL}/products?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
     },
   ],
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en-IN">
-      {/* background comes from globals.css (white) */}
-      <body className={`${display.variable} ${body.variable} font-body antialiased`}>
+    <html lang="en-IN" className={outfit.variable}>
+      <body className={`${outfit.variable} font-body antialiased bg-[#F6EFE6] text-[#2B1B15]`}>
         <script
           type="application/ld+json"
-          // Escape "<" so the JSON can never break out of the script tag
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
         />
 
-        <CartProvider>
-          <WishlistProvider>
-            {children}
-
-            {/* spacer so page content isn't hidden behind the fixed mobile nav */}
-            <div className="md:hidden h-16" />
-
-            {/* <BottomNav /> */}
-          </WishlistProvider>
-        </CartProvider>
+        <MotionProvider>
+          <CartProvider>
+            <WishlistProvider>
+              {children}
+            </WishlistProvider>
+          </CartProvider>
+        </MotionProvider>
 
         <Toaster
           position="top-center"
           toastOptions={{
             style: {
-              fontFamily: 'var(--font-body)',
-              background: '#fff',
-              color: '#241B21',
-              border: '1px solid #EEE3DA',
-              borderRadius: '6px',
+              fontFamily: 'var(--font-outfit), Outfit, sans-serif',
+              background: '#FFFFFF',
+              color: '#2B1B15',
+              border: '1px solid #E8D8C8',
+              borderRadius: '10px',
               fontSize: '13px',
               fontWeight: '500',
+              boxShadow: '0 10px 28px -10px rgba(91,58,45,0.2)',
             },
             success: {
-              iconTheme: { primary: '#D9946A', secondary: '#fff' },
+              iconTheme: { primary: '#477A45', secondary: '#FFFFFF' },
             },
             error: {
-              iconTheme: { primary: '#C17F55', secondary: '#fff' },
+              iconTheme: { primary: '#B54735', secondary: '#FFFFFF' },
             },
           }}
         />
