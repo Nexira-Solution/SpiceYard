@@ -1,107 +1,157 @@
-# Lakshmibala Clothing Store — Full E-commerce Platform
+# Spiceyard — Spices and Beyond
 
-A complete, mobile-responsive e-commerce site built with **Next.js 14 (App Router)** and **MongoDB**, themed in your LB Clothing pink/green palette. Includes a customer storefront and a full admin dashboard.
+A full-stack, mobile-responsive Indian spices and masala e-commerce platform built with **Next.js 14 (App Router)**, **React 18**, **MongoDB + Mongoose**, **Tailwind CSS**, and **Framer Motion**. Includes a warm brown-and-cream customer storefront (using the **Outfit** font family) and a complete admin dashboard.
 
-## What's included
+> **Store Details**  
+> **Spiceyard** — 25 3rd cross street extension, Vijaynagar, Velachery, Chennai 42  
+> Email: `pepper.spicetree@gmail.com` · Phone: `9941984000`
 
-**Storefront**
-- Home page: banner carousel, bestsellers/top sellers/new arrivals carousels, combo offers, reviews, Shop by Reels
-- Navbar with search bar + rounded category icons
-- Category pages with **size filter** and sorting
-- Product page with **color swatches (separate images per color)** and **size selector** with live stock
-- Cart, checkout (Razorpay online payment + Cash on Delivery), coupon codes
-- Order success page, printable **Invoice** and **Courier shipping label**
-- SEO: dynamic metadata, sitemap.xml, robots.txt
+---
 
-**Admin dashboard** (`/admin`)
-- Login (JWT cookie auth)
-- Dashboard: today/week/month sales, 14-day sales trend chart, pending orders, low stock alerts, top products
-- Products: create/edit with multiple colour variants, per-colour images, per-size stock
-- Categories, Combo offers, Banners, Shop by Reels, Reviews (approve/feature), Coupons
-- Orders: status updates, courier/AWB tracking, view invoice & shipping label
-- Inventory: quick stock editor across all products
-- Sales Reports: daily/weekly/monthly + custom date range CSV export
-- Store Settings: shipping fee, free shipping threshold, SEO, WhatsApp/Instagram links
+## Features
 
-Everything on the storefront (categories, banners, reels, products, reviews, coupons) is pulled live from MongoDB via the API routes in `app/api/*` — no hardcoded content.
+### Storefront
+- **Homepage** (`/`):
+  - Announcement bar driven by Store Settings
+  - Responsive Navbar with logo, live instant search (triggers from the first character with click-outside / scroll / Escape auto-close), wishlist & cart drawer triggers, and right-aligned mobile drawer menu
+  - Editorial Hero Banner with consistent right-split spice photography across desktop, tablet, and mobile + dynamic trust features
+  - **Shop by Category**: 6-column grid on desktop; dual-row opposing auto-scroll marquee on mobile (3 cards visible per row, pause on hover/touch, manual horizontal scroll supported)
+  - **Bestselling Products** & **Fresh From Spiceyard** using the shared `SpiceProductCard` component
+  - **Why Choose Spiceyard** editorial story section & **Category Promotional Cards**
+  - **Value Combos** (shown automatically when active bundles exist)
+  - **Customer Reviews** (real approved MongoDB reviews only)
+  - **Bulk / Wholesale Enquiry CTA** & single-row **Newsletter** subscription
+  - **Dynamic Footer**: columns, headings, links, brand description, and contact info powered by Admin → Store Settings and active Categories (credit: *Crafted & Designed by Nexira Solution*)
+- **All Products & Category Pages** (`/products`, `/category/[slug]`):
+  - Top horizontal filter bar with live debounced search, category, pack size, expandable price & stock filters, sorting, and active filter chips
+  - 4-column desktop / 2-column mobile responsive grid
+- **Product Details Page** (`/products/[slug]`):
+  - 1:1 square image gallery with vertical thumbnails across all variants, prev/next arrows, touch swipe, zoom lightbox, and wishlist button
+  - Pack-size variant selector (`50 g`, `100 g`, `250 g`, `500 g`, custom sizes) with live price, discount, and stock validation
+  - Quantity controls, Add to Cart, and Buy Now
+  - Dynamic trust ribbon from Store Settings (`Settings.trustFeatures`)
+  - Tabbed info panel (**Description** + dynamic product highlights, **Ingredients**, **Nutritional Info** table, recent **Reviews**)
+  - **Related Products** (up to 5 cards) + dedicated **All Reviews** section
+- **Cart Drawer & Cart Page** (`/cart`):
+  - Slide-out cart drawer with free-shipping progress bar, edge-to-edge thumbnails, **Proceed to Checkout** (opens `/cart`) & **Continue Shopping**
+  - Full cart page with coupon code validation, live shipping estimate, and quantity controls
+- **Checkout** (`/checkout`):
+  - Single-screen 2-column layout: **Delivery Address** (left) and **Order Summary + Payment Method** (right)
+  - Inline quantity `−`/`+` and delete icons right inside Order Summary with automatic subtotal, shipping, and coupon recalculation
+  - **Pay Online** (Razorpay: UPI, cards, net banking, wallets) enabled by default; **Cash on Delivery (COD)** can be toggled anytime from Admin → Store Settings
+  - Server-side price, stock, coupon, and shipping verification with idempotent order creation
+- **Additional Pages**:
+  - `/about` (editorial hero, brand manifesto & bento collage, centered promises band, scroll-linked animated `HarvestTimeline`, live store details)
+  - `/bulk-enquiry`, `/contact`, `/track-order`, `/wishlist`, `/order-success/[id]`
+  - Printable `/invoice/[orderId]` and `/courier-bill/[orderId]` with Spiceyard logo
+  - Policy pages: `/shipping-policy`, `/returns-policy`, `/privacy-policy`, `/terms-and-conditions`
+  - SEO: dynamic metadata, `sitemap.xml`, `robots.txt`, JSON-LD organization/website schema
 
-## 1. Prerequisites
+### Admin Dashboard (`/admin`)
+- Protected with JWT cookie authentication (`me_admin_token`) via `middleware.js` and `lib/apiAuth.js`
+- Mobile-responsive `AdminShell` with left logo, centered page title, and right-aligned slide-out menu drawer
+- **Dashboard**: sales summary, trend chart (Recharts), recent orders, and low-stock highlights
+- **Products** (`/admin/products`, `/new`, `/[id]/edit`, `/bulk`):
+  - Spice-domain fields (ingredients, origin, processing method, shelf life, storage instructions, product type, highlights, structured nutrition per 100 g)
+  - Pack-size variants (default `50 g`, `100 g`, `250 g`, `500 g` + quick add), per-pack pricing & SKU, individual vs. common stock tracking
+  - Multi-product manual entry & CSV import with preview
+  - R2 presigned image uploads with reordering & removal
+- **Categories** (`/admin/categories`): hierarchical categories with live product counts, image upload, ordering, hide/show, and SEO
+- **Combo Offers** (`/admin/combos`): multi-product & spice-pack bundles with automatic combined pricing and savings
+- **Orders & Invoices** (`/admin/orders`, `/admin/invoices`): status updates, courier/AWB tracking, printable Spiceyard invoices & shipping labels
+- **Inventory, Banners, Reviews, Coupons, Bulk Enquiries, Sales Reports** (CSV export)
+- **Store Settings** (`/admin/settings`):
+  - Store identity, contact info & WhatsApp/Instagram links
+  - **COD toggle** (default `false` — Pay Online only)
+  - **Trust Benefits** editor (synced to storefront & PDP)
+  - **Default All-States Shipping** + kg-wise slab chart + optional state-wise overrides & live calculator
+  - **Top Announcement Bar** editor
+  - **Footer Settings** (brand description, column titles, About & Support links)
+  - SEO title & description
 
-- Node.js 18+ installed
-- A free [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register) cluster (cloud database)
-- A [Razorpay](https://dashboard.razorpay.com/signup) account for online payments (optional — Cash on Delivery works without it)
+---
 
-## 2. Setup
+## Tech Stack
+
+- **Framework**: Next.js 14 (App Router), React 18
+- **Database**: MongoDB with Mongoose 8
+- **Styling & Motion**: Tailwind CSS 3, Framer Motion, Lucide React, Outfit (Google Fonts)
+- **Payments**: Razorpay (+ optional Cash on Delivery)
+- **Storage**: Cloudflare R2 (`@aws-sdk/client-s3` presigned uploads) / optional legacy Cloudinary URLs
+- **Charts & Utilities**: Recharts, PapaParse, React Hot Toast, JWT (`jsonwebtoken`), `bcryptjs`
+
+---
+
+## Prerequisites
+
+- **Node.js 18+**
+- **MongoDB Atlas** cluster (or local MongoDB instance)
+- **Razorpay** account for online payments
+- **Cloudflare R2** bucket (for image uploads in Admin)
+
+---
+
+## Getting Started
 
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Copy the environment file and fill in your values
-cp .env.example .env
+# 2. Configure environment variables in .env
+#    (copy from .env.example if available)
 ```
 
-Edit `.env`:
-- `MONGODB_URI` — get this from Atlas: Database → Connect → Drivers → copy the connection string, replace `<password>`.
-- `JWT_SECRET` — any long random string (e.g. generate with `openssl rand -hex 32`).
-- `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `NEXT_PUBLIC_RAZORPAY_KEY_ID` — from Razorpay Dashboard → Settings → API Keys. Leave as-is to test with Cash on Delivery only.
-- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — your first admin login (used only by the seed script below).
+Required environment variable names in `.env`:
+
+- `MONGODB_URI` — MongoDB connection string
+- `JWT_SECRET` — strong random secret for admin JWT signing
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — initial admin credentials (used by `npm run seed`)
+- `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `NEXT_PUBLIC_RAZORPAY_KEY_ID` — Razorpay API keys
+- `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_URL` — Cloudflare R2 upload config
+- `NEXT_PUBLIC_SITE_URL` — canonical storefront URL (e.g. `https://spiceyard.in`)
+- `NEXT_PUBLIC_WHATSAPP` — optional fallback WhatsApp number (digits with country code)
 
 ```bash
-# 3. Create your admin account + default categories (from your category list) + store settings
+# 3. Seed default admin, categories, sample products, banner, and Spiceyard settings
 npm run seed
 
-# 4. Start the development server
+# 4. Run development server
 npm run dev
 ```
 
-Visit:
-- Storefront: http://localhost:3000
-- Admin: http://localhost:3000/admin/login (use the email/password from `.env`)
+- Storefront: `http://localhost:3000`
+- Admin Login: `http://localhost:3000/admin/login`
 
-## 3. Adding your products
+---
 
-1. Go to `/admin/categories` — your 7 categories (Salwar Set, Rayon Umbrella Kurtis, Side Open Kurtis, Umbrella Kurtis, Nighties, Innerwear, 2 Piece Set) are already created by the seed script. Add a rounded image URL to each if you'd like icons in the navbar.
-2. Go to `/admin/products` → **Add Product**. For each product:
-   - Pick a category
-   - Add one **variant per colour** — each variant has its own price, compare-at price, image URLs, and size/stock table
-3. Go to `/admin/banners` to set your homepage carousel images.
-4. Mark your best products as **Bestseller** / **Top Seller** / **Active Seller** in the product form — these populate the homepage rows automatically.
-
-Product/banner/reel images: paste any public image URL (e.g. upload to [Cloudinary](https://cloudinary.com), [ImgBB](https://imgbb.com), or your own hosting, then paste the link). This keeps the app lightweight — no file upload server needed.
-
-## 4. Payments
-
-- **Razorpay** handles UPI, cards, netbanking. Once your keys are in `.env`, checkout will show "Pay Online".
-- **Cash on Delivery** always works, no setup needed.
-- An **Invoice** and **Courier shipping label** are auto-generated per order (printable / saveable as PDF via the browser's print dialog) — see `/invoice/[orderId]` and `/courier-bill/[orderId]`, also linked from the admin order page.
-
-## 5. Deploying
-
-The easiest option is [Vercel](https://vercel.com) (made by the creators of Next.js):
+## Production Build & Deployment
 
 ```bash
-npm install -g vercel
-vercel
+npm run build
+npm start
 ```
 
-Add the same environment variables from `.env` in the Vercel project settings, then redeploy. Make sure your MongoDB Atlas cluster allows connections from anywhere (Network Access → 0.0.0.0/0) or from Vercel's IPs.
+For **Vercel**, connect the repository, add the same environment variables in **Project Settings → Environment Variables**, and ensure MongoDB Atlas Network Access permits Vercel connections.
 
-## 6. Project structure
+> **Tip**: Do not run `npm run build` while `next dev` is actively running in the same directory so `.next/` build artifacts don't collide.
 
-```
+---
+
+## Project Structure
+
+```text
 app/
-  (shop)/        storefront pages (home, category, product, cart, checkout, invoice...)
-  admin/         admin dashboard pages
-  api/           all dynamic API routes (products, categories, orders, coupons, banners, reels, reviews, combos, payment, admin)
-components/      shared UI (Navbar, ProductCard, carousels...) + components/admin (admin-only UI)
-models/          Mongoose schemas (Product, Category, Order, Coupon, Banner, Reel, Review, Combo, Settings, Admin)
-lib/             db connection, auth helpers, Razorpay helper, utils
-scripts/seed.js  one-time setup script
+  (shop)/          Storefront routes (home, products, category, cart, checkout, about, contact, bulk-enquiry, track-order, policies, invoice, courier-bill)
+  admin/           Admin dashboard routes (products, categories, combos, orders, invoices, inventory, banners, reviews, coupons, enquiries, reports, settings)
+  api/             REST API routes (products, search, categories, cart, orders, payment, coupons, newsletter, enquiries, upload, admin)
+  icon.png         Favicon (Spiceyard logo)
+  layout.js        Root layout, Outfit font, metadata, JSON-LD, providers
+components/
+  admin/           AdminShell, ProductForm, order modals & listeners
+  products/        Shared SpiceProductCard component
+  *.js(x)          Navbar, Footer, HomeHero, ShopByCategorySection, HarvestTimeline, CartDrawer, SpiceProductDetail, NewsletterSection, etc.
+lib/               MongoDB connection, auth, pricing, shipping, discount, validation, upload helpers
+models/            Mongoose schemas (Product, Category, Order, Combo, Coupon, Banner, Review, Settings, Enquiry, Newsletter, Admin)
+public/            Brand logo (logo.png) and studio spice photography
+scripts/seed.js    Idempotent setup script for Spiceyard data and settings
 ```
-
-## Notes & next steps
-
-- This is a complete, working codebase — but for a production launch you should also: add image upload (Cloudinary widget) instead of pasting URLs, set up SMS/WhatsApp order notifications, and enable HTTPS + a custom domain.
-- Stock is automatically deducted when an order is placed, and restored manually if you cancel an order (adjust in `/admin/inventory`).
-- All admin API routes require the `lb_admin_token` cookie set on login — the `/admin/*` pages are protected by `middleware.js`.
