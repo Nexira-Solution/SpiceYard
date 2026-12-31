@@ -192,7 +192,7 @@ export default function SpiceProductDetail({ data, trustFeatures = [] }) {
     { id: 'description', label: 'Description' },
     { id: 'ingredients', label: 'Ingredients' },
     { id: 'nutrition', label: 'Nutritional Info' },
-    { id: 'reviews', label: `Reviews (${reviews.length})` },
+    // { id: 'reviews', label: `Reviews (${reviews.length})` },
   ];
 
   return (
@@ -885,7 +885,7 @@ export default function SpiceProductDetail({ data, trustFeatures = [] }) {
         )}
 
         {/* 11. All Customer Reviews Section (below Related Products) */}
-        <section id="all-reviews" className="mt-14 sm:mt-16 pt-10 border-t border-[#E8D8C8] scroll-mt-24">
+        {/* <section id="all-reviews" className="mt-14 sm:mt-16 pt-10 border-t border-[#E8D8C8] scroll-mt-24">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
             <div>
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#A66A3F]">
@@ -999,7 +999,7 @@ export default function SpiceProductDetail({ data, trustFeatures = [] }) {
               ))}
             </div>
           )}
-        </section>
+        </section> */}
       </div>
 
       {/* Image Zoom Lightbox */}

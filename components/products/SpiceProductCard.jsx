@@ -309,7 +309,7 @@ export default function SpiceProductCard({
         </div>
 
         {/* Rating row (hidden automatically when no real reviews exist) */}
-        {hasRating && (
+        {/* {hasRating && (
           <div className="flex items-center gap-1 mt-1.5 text-[11px] sm:text-[12px]">
             <Star size={12} className="text-[#F5B82E] fill-[#F5B82E] shrink-0" />
             <span className="font-bold text-[#2B1B15]">{Number(product.rating).toFixed(1)}</span>
@@ -317,7 +317,7 @@ export default function SpiceProductCard({
               ({product.reviewCount} {product.reviewCount === 1 ? 'Review' : 'Reviews'})
             </span>
           </div>
-        )}
+        )} */}
 
         {/* Pricing row */}
         <div

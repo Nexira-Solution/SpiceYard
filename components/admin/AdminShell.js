@@ -15,12 +15,12 @@ const NAV = [
   { href: '/admin/categories', label: 'Categories',     icon: ListTree },
   { href: '/admin/orders',     label: 'Orders',         icon: ShoppingCart },
   { href: '/admin/inventory',  label: 'Inventory',      icon: Boxes },
-  { href: '/admin/combos',     label: 'Combo Offers',   icon: Gift },
+  // { href: '/admin/combos',     label: 'Combo Offers',   icon: Gift },
   { href: '/admin/banners',    label: 'Banners',        icon: ImageIcon },
-  { href: '/admin/reviews',    label: 'Reviews',        icon: Star },
-  { href: '/admin/coupons',    label: 'Coupons',        icon: Ticket },
+  // { href: '/admin/reviews',    label: 'Reviews',        icon: Star },
+  // { href: '/admin/coupons',    label: 'Coupons',        icon: Ticket },
   { href: '/admin/enquiries',  label: 'Bulk Enquiries', icon: Mail },
-  { href: '/admin/reports',    label: 'Sales Reports',  icon: BarChart3 },
+  // { href: '/admin/reports',    label: 'Sales Reports',  icon: BarChart3 },
   { href: '/admin/settings',   label: 'Store Settings', icon: SettingsIcon },
 ];
 
